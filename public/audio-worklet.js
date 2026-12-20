@@ -3,13 +3,28 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
     super();
     this.queue = [];
     this.offset = 0;
+    this.requested = false;
     this.port.onmessage = (event) => {
+      if (event.data && event.data.type === "clear") {
+        this.queue = [];
+        this.offset = 0;
+        this.requested = false;
+        return;
+      }
       if (event.data instanceof Float32Array && event.data.length > 0) {
-        if (this.queue.length < 32) {
+        this.requested = false;
+        if (this.queue.length < 24) {
           this.queue.push(event.data);
         }
       }
     };
+  }
+
+  requestMore(frames) {
+    if (!this.requested) {
+      this.requested = true;
+      this.port.postMessage({ type: "need", frames });
+    }
   }
 
   process(_inputs, outputs) {
@@ -24,7 +39,7 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
       if (this.queue.length === 0) {
         left.fill(0, frame);
         right.fill(0, frame);
-        this.port.postMessage({ type: "need", frames: left.length * 4 });
+        this.requestMore(2048);
         return true;
       }
       const chunk = this.queue[0];
@@ -42,7 +57,7 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
       }
     }
     if (this.queue.length < 4) {
-      this.port.postMessage({ type: "need", frames: left.length * 4 });
+      this.requestMore(2048);
     }
     return true;
   }

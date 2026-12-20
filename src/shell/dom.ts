@@ -87,10 +87,10 @@ export function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
     actions.selectSequence(Number(dom.seqSelect.value));
   });
   dom.vsyncBtn.addEventListener("click", () => {
-    const unlocked = actions.toggleVsync();
-    dom.vsyncBtn.textContent = unlocked ? "VSync: Off" : "VSync: Auto";
-    dom.vsyncBtn.classList.toggle("active", unlocked);
-    dom.vsyncBtn.setAttribute("aria-pressed", String(unlocked));
+    const cap30 = actions.toggleVsync();
+    dom.vsyncBtn.textContent = cap30 ? "Pacing: 30 FPS DS" : "Pacing: Display Hz";
+    dom.vsyncBtn.classList.toggle("active", cap30);
+    dom.vsyncBtn.setAttribute("aria-pressed", String(cap30));
   });
   dom.audioBtn.addEventListener("click", () => {
     void actions.toggleAudio().then((active) => {

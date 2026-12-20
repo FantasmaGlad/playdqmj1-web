@@ -49,7 +49,9 @@ export interface WasmSession {
   model_count(): number;
   model_name(index: number): string | undefined;
   select_model(index: number): string;
-  select_sequence(seqIndex: number): boolean;
+  sequence_count(): number;
+  sequence_name(index: number): string | undefined;
+  select_sequence(index: number): boolean;
   render_audio_block(frames: number): Float32Array;
   set_display_mode(mode: string): boolean;
   set_quality(preset: string): boolean;

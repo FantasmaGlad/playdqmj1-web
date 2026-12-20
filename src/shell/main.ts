@@ -36,6 +36,17 @@ function collectModelNames(session: WasmSession): string[] {
   return names;
 }
 
+function collectSequenceNames(session: WasmSession): string[] {
+  const names: string[] = [];
+  for (let i = 0; i < session.sequence_count(); i += 1) {
+    const name = session.sequence_name(i);
+    if (name !== undefined) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
 async function boot(): Promise<void> {
   const dom = queryShellDom();
   const gpu = detectGpuCapabilities();
@@ -92,10 +103,11 @@ async function boot(): Promise<void> {
       const elapsedMs = performance.now() - t0;
       const names = collectModelNames(session);
       populateSelect(dom.modelSelect, names);
-      populateSelect(
-        dom.seqSelect,
-        Array.from({ length: 64 }, (_, idx) => `Track ${idx}`),
-      );
+      const seqNames = collectSequenceNames(session);
+      populateSelect(dom.seqSelect, seqNames);
+      if (audio.isRunning()) {
+        audio.flush(session);
+      }
       if (persist) {
         await opfs.saveRom(bytes);
       }
@@ -111,7 +123,25 @@ async function boot(): Promise<void> {
       refreshOverlay();
       return result;
     },
-    selectSequence: (index: number) => session?.select_sequence(index) ?? false,
+    selectSequence(index: number): boolean {
+      if (!session) {
+        return false;
+      }
+      const ok = session.select_sequence(index);
+      if (ok) {
+        if (audio.isRunning()) {
+          audio.flush(session);
+        } else {
+          void audio.start(session).then(() => {
+            dom.audioBtn.textContent = "Audio: On";
+            dom.audioBtn.classList.add("active");
+            dom.audioBtn.setAttribute("aria-pressed", "true");
+          });
+        }
+        refreshOverlay(true);
+      }
+      return ok;
+    },
     setDisplayMode(mode: DisplayModeName): boolean {
       currentMode = mode;
       dom.modeSelect.value = mode;
@@ -143,7 +173,7 @@ async function boot(): Promise<void> {
     },
     toggleVsync(): boolean {
       vsyncUnlocked = !vsyncUnlocked;
-      scheduler.setLowLatency(vsyncUnlocked);
+      scheduler.setCap30Fps(vsyncUnlocked);
       session?.set_vsync(vsyncUnlocked);
       refreshOverlay(true);
       return vsyncUnlocked;
@@ -156,7 +186,10 @@ async function boot(): Promise<void> {
       if (copied !== null && navigator.clipboard) {
         void navigator.clipboard.writeText(copied).catch(() => undefined);
       }
-      refreshOverlay();
+      refreshOverlay(true);
+      const visible = session.is_f3_visible();
+      dom.f3Btn.classList.toggle("active", visible);
+      dom.f3Btn.setAttribute("aria-pressed", String(visible));
       return copied;
     },
     toggleAudio: () => audio.toggle(session),
@@ -172,7 +205,7 @@ async function boot(): Promise<void> {
     onQuality: actions.setQuality,
     onVsync(unlocked: boolean): boolean {
       vsyncUnlocked = unlocked;
-      scheduler.setLowLatency(unlocked);
+      scheduler.setCap30Fps(unlocked);
       return session ? session.set_vsync(unlocked) : true;
     },
     onPressF3: actions.pressF3,
