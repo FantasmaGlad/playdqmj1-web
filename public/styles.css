@@ -1,0 +1,171 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b111e;
+  --panel: #131c2e;
+  --border: #253450;
+  --fg: #e7eefb;
+  --muted: #93a6c8;
+  --accent: #3b82f6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.tabs,
+.controls,
+.stage-bar,
+.portal-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+button,
+select,
+.file-btn {
+  background: #1b2842;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+button.active {
+  border-color: var(--accent);
+  background: #1e3a6d;
+}
+
+.file-btn input {
+  display: none;
+}
+
+main {
+  height: calc(100% - 52px);
+  display: flex;
+  flex-direction: column;
+}
+
+.view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.view[hidden] {
+  display: none;
+}
+
+.stage-bar,
+.portal-bar {
+  padding: 0.4rem 1rem;
+  background: #0f1728;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #070b14;
+}
+
+.stage.mode-adaptive canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.stage.mode-classic {
+  flex-direction: column;
+}
+
+.stage.mode-classic canvas {
+  width: 512px;
+  height: 384px;
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+}
+
+.stage.mode-split {
+  flex-direction: row;
+  gap: 2px;
+}
+
+.stage.mode-split canvas {
+  width: 50%;
+  height: 100%;
+}
+
+.f3-overlay {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.f3-column {
+  background: rgba(7, 11, 20, 0.78);
+  border: 1px solid rgba(147, 166, 200, 0.25);
+  padding: 6px 10px;
+  border-radius: 4px;
+  white-space: pre;
+}
+
+.portal-body {
+  padding: 1rem;
+  overflow: auto;
+}
+
+table.portal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+table.portal-table th,
+table.portal-table td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}

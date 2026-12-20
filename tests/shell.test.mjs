@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import {
+  validateLeaderboardPayload,
+  validateReplaysPayload,
+  validateServerStatus,
+} from "../dist/js/portal/validators.js";
+import { createBridge } from "../dist/js/shell/bridge.js";
+import { parseHeadersFile, validateSecurityHeaders } from "../dist/js/shell/headers.js";
+import { computeCanvasSpec } from "../dist/js/shell/viewport.js";
+
+test("public _headers satisfies COOP, COEP, CORP, and CSP invariants", () => {
+  const raw = readFileSync("public/_headers", "utf8");
+  const parsed = parseHeadersFile(raw);
+  const audit = validateSecurityHeaders(parsed);
+  assert.equal(audit.ok, true);
+  assert.deepEqual(audit.missing, []);
+  assert.deepEqual(audit.invalid, []);
+});
+
+test("security header audit rejects missing or weakened isolation headers", () => {
+  const bad = validateSecurityHeaders({
+    "cross-origin-opener-policy": "unsafe-none",
+    "cross-origin-embedder-policy": "require-corp",
+  });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.missing.includes("content-security-policy"));
+  assert.ok(bad.invalid.some((msg) => msg.includes("cross-origin-opener-policy")));
+});
+
+test("viewport geometry computes Adaptive, Classic DS 256x192, and Split Screen", () => {
+  const adaptive = computeCanvasSpec("adaptive", 1920, 1080);
+  assert.equal(adaptive.primaryWidth, 1920);
+  assert.equal(adaptive.primaryHeight, 1080);
+  assert.equal(adaptive.showSecondary, false);
+
+  const classic = computeCanvasSpec("classic_ds", 1920, 1080);
+  assert.equal(classic.primaryWidth, 256);
+  assert.equal(classic.primaryHeight, 192);
+  assert.equal(classic.showSecondary, true);
+
+  const split = computeCanvasSpec("split_screen", 1280, 720);
+  assert.equal(split.primaryWidth, 640);
+  assert.equal(split.primaryHeight, 720);
+  assert.equal(split.showSecondary, true);
+});
+
+test("portal validators accept valid API payloads and reject malformed or unsafe URLs", () => {
+  const lb = validateLeaderboardPayload([
+    { rank: 1, player: "Scout", rating: 1620, wins: 12, losses: 3, league: "vanilla" },
+  ]);
+  assert.ok(lb);
+  assert.equal(lb.length, 1);
+  assert.equal(lb[0]?.player, "Scout");
+
+  assert.equal(
+    validateLeaderboardPayload([
+      { rank: 1, player: "Bad", rating: 1500, wins: 0, losses: 0, league: "hacked" },
+    ]),
+    null,
+  );
+
+  const replays = validateReplaysPayload([
+    {
+      id: "r1",
+      league: "untested",
+      players: ["Alice", "Bob"],
+      turns: 14,
+      downloadUrl: "/api/v1/replays/r1.dqmr",
+    },
+  ]);
+  assert.ok(replays);
+  assert.equal(replays[0]?.downloadUrl, "/api/v1/replays/r1.dqmr");
+
+  assert.equal(
+    validateReplaysPayload([
+      {
+        id: "r2",
+        league: "vanilla",
+        players: ["A", "B"],
+        turns: 1,
+        downloadUrl: "javascript:alert(1)",
+      },
+    ]),
+    null,
+  );
+
+  const status = validateServerStatus({
+    status: "ok",
+    playersOnline: 42,
+    activeMatches: 9,
+    version: "0.1.0",
+  });
+  assert.ok(status);
+  assert.equal(status.playersOnline, 42);
+  assert.equal(validateServerStatus({ status: 123 }), null);
+});
+
+test("bridge contract handles unloaded session safely", () => {
+  const bridge = createBridge({
+    getSession: () => null,
+    onLoadRom: async () => "{}",
+    onSelectModel: () => "{}",
+    onSelectSequence: () => false,
+    onDisplayMode: () => true,
+    onPressF3: () => null,
+    gpu: { webgpu: true, webgl2: true, preferred: "webgpu" },
+  });
+  assert.equal(bridge.getSnapshot(), null);
+  assert.deepEqual(bridge.listModels(), []);
+  assert.equal(bridge.gpu.preferred, "webgpu");
+});

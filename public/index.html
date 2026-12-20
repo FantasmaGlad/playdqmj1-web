@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PlayDQMJ1</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">PlayDQMJ1</div>
+      <nav class="tabs" aria-label="Primary">
+        <button type="button" data-tab="play" class="tab active">Play</button>
+        <button type="button" data-tab="leaderboards" class="tab">Leaderboards</button>
+        <button type="button" data-tab="replays" class="tab">Replays</button>
+        <button type="button" data-tab="status" class="tab">Status</button>
+      </nav>
+      <div class="controls">
+        <label class="file-btn">
+          <span>Load ROM</span>
+          <input id="rom-input" type="file" accept=".nds" />
+        </label>
+        <select id="display-mode" aria-label="Display mode">
+          <option value="adaptive">Adaptive</option>
+          <option value="classic_ds">Classic DS 256x192</option>
+          <option value="split_screen">Split Screen</option>
+        </select>
+        <button type="button" id="audio-toggle">Audio Off</button>
+        <button type="button" id="f3-toggle">F3</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-play" class="view active">
+        <div class="stage-bar">
+          <span id="shell-status">Waiting for ROM</span>
+          <select id="model-select" aria-label="Model" disabled></select>
+          <select id="seq-select" aria-label="Music sequence" disabled></select>
+          <button type="button" id="opfs-clear">Clear Cache</button>
+        </div>
+        <div id="stage-root" class="stage mode-adaptive">
+          <canvas id="gpu-canvas" width="1280" height="720"></canvas>
+          <canvas id="gpu-canvas-secondary" width="640" height="720" hidden></canvas>
+          <aside id="f3-overlay" class="f3-overlay" hidden></aside>
+        </div>
+      </section>
+
+      <section id="view-leaderboards" class="view" hidden>
+        <div class="portal-bar">
+          <button type="button" data-league="vanilla" class="league-btn active">Vanilla</button>
+          <button type="button" data-league="untested" class="league-btn">Untested</button>
+        </div>
+        <div id="leaderboards-body" class="portal-body"></div>
+      </section>
+
+      <section id="view-replays" class="view" hidden>
+        <div id="replays-body" class="portal-body"></div>
+      </section>
+
+      <section id="view-status" class="view" hidden>
+        <div id="status-body" class="portal-body"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/js/shell/main.js"></script>
+  </body>
+</html>
