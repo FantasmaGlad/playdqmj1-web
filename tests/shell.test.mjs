@@ -122,11 +122,17 @@ test("bridge contract handles unloaded session and settings safely", () => {
   assert.ok(bridge.version.startsWith("0.1.0+"));
 });
 
-test("frame scheduler tracks low-latency mode without MessageChannel busy spin", () => {
+test("frame scheduler tracks 30 FPS DS cap without MessageChannel busy spin", () => {
   const loopSrc = readFileSync("src/shell/loop.ts", "utf8");
   assert.equal(loopSrc.includes("MessageChannel"), false);
   const scheduler = new FrameScheduler(() => undefined);
-  assert.equal(scheduler.isLowLatency(), false);
-  scheduler.setLowLatency(true);
-  assert.equal(scheduler.isLowLatency(), true);
+  assert.equal(scheduler.isCap30Fps(), false);
+  scheduler.setCap30Fps(true);
+  assert.equal(scheduler.isCap30Fps(), true);
+});
+
+test("styles enforce hidden attribute precedence over flex overlays", () => {
+  const css = readFileSync("public/styles.css", "utf8");
+  assert.ok(css.includes("[hidden]"));
+  assert.ok(css.includes("display: none !important;"));
 });

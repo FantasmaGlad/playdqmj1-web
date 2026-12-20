@@ -22,7 +22,13 @@ export class DsAudioEngine {
   }
 
   async start(session: WasmSession): Promise<void> {
-    if (this.running || typeof AudioContext === "undefined") {
+    if (this.running) {
+      if (this.ctx && this.ctx.state === "suspended") {
+        await this.ctx.resume();
+      }
+      return;
+    }
+    if (typeof AudioContext === "undefined") {
       return;
     }
     const ctx = new AudioContext({ sampleRate: 48_000 });
@@ -32,7 +38,7 @@ export class DsAudioEngine {
     });
     node.port.onmessage = (event: MessageEvent<{ type?: string; frames?: number }>) => {
       if (event.data?.type === "need" && this.running) {
-        const frames = Math.min(4096, Math.max(256, event.data.frames ?? 1024));
+        const frames = Math.min(4096, Math.max(256, event.data.frames ?? 2048));
         const pcm = session.render_audio_block(frames);
         node.port.postMessage(pcm);
       }
@@ -42,8 +48,15 @@ export class DsAudioEngine {
     this.ctx = ctx;
     this.worklet = node;
     this.running = true;
-    const initial = session.render_audio_block(2048);
-    node.port.postMessage(initial);
+    this.prime(session);
+  }
+
+  flush(session: WasmSession | null): void {
+    if (!this.running || !this.worklet || !session) {
+      return;
+    }
+    this.worklet.port.postMessage({ type: "clear" });
+    this.prime(session);
   }
 
   async stop(): Promise<void> {
@@ -55,6 +68,16 @@ export class DsAudioEngine {
     if (this.ctx) {
       await this.ctx.close();
       this.ctx = null;
+    }
+  }
+
+  private prime(session: WasmSession): void {
+    if (!this.worklet) {
+      return;
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const chunk = session.render_audio_block(2048);
+      this.worklet.port.postMessage(chunk);
     }
   }
 }

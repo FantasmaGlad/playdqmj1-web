@@ -1,17 +1,17 @@
 export class FrameScheduler {
   private running = false;
-  private lowLatency = false;
+  private cap30Fps = false;
   private rafId: number | null = null;
   private lastTs = 0;
 
   constructor(private readonly onTick: (dtMs: number, nowMs: number) => void) {}
 
-  setLowLatency(enabled: boolean): void {
-    this.lowLatency = enabled;
+  setCap30Fps(enabled: boolean): void {
+    this.cap30Fps = enabled;
   }
 
-  isLowLatency(): boolean {
-    return this.lowLatency;
+  isCap30Fps(): boolean {
+    return this.cap30Fps;
   }
 
   start(): void {
@@ -25,8 +25,9 @@ export class FrameScheduler {
         return;
       }
       const rawDt = now - this.lastTs;
-      this.lastTs = now;
-      if (rawDt > 0.2) {
+      const minInterval = this.cap30Fps ? 32.5 : 0.2;
+      if (rawDt >= minInterval) {
+        this.lastTs = now;
         this.onTick(Math.min(rawDt, 250.0), now);
       }
       this.rafId = requestAnimationFrame(frame);

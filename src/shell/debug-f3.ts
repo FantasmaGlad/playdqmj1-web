@@ -14,11 +14,17 @@ export function formatLeftColumn(snap: DebugSnapshot): string {
 }
 
 export function formatRightColumn(snap: DebugSnapshot): string {
+  const syncLabel =
+    snap.target === "wasm32"
+      ? snap.vsync_mode === "VSync Off"
+        ? "30 FPS DS (browser)"
+        : "Display VSync (browser)"
+      : snap.vsync_mode;
   return [
     `GPU: ${snap.gpu_backend}`,
     `Adapter: ${snap.gpu_adapter || "default"}`,
     `Display: ${snap.width}x${snap.height} @ ${snap.dpi_scale.toFixed(2)}x (${snap.display_mode})`,
-    `Quality: ${snap.quality_preset} | Sync: ${snap.vsync_mode}`,
+    `Quality: ${snap.quality_preset} | Sync: ${syncLabel}`,
     `Heap: ${snap.heap_mib.toFixed(1)} MiB | OPFS assets: ${snap.opfs_cached_assets}`,
     `Net: ${snap.net_rtt_ms === null ? "offline" : `${snap.net_rtt_ms} ms`} | League: ${snap.league}`,
     `Keys: F3 toggle | F3+P/G/B/R/D | F3+C copy JSON`,
@@ -28,6 +34,7 @@ export function formatRightColumn(snap: DebugSnapshot): string {
 export function renderF3Overlay(container: HTMLElement, snap: DebugSnapshot, visible: boolean): void {
   container.hidden = !visible;
   if (!visible) {
+    container.replaceChildren();
     return;
   }
   container.replaceChildren();
@@ -45,6 +52,9 @@ export function renderF3Overlay(container: HTMLElement, snap: DebugSnapshot, vis
 export function bindF3Shortcuts(onCombo: (combo: string) => void): () => void {
   let f3Held = false;
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.repeat) {
+      return;
+    }
     if (event.key === "F3") {
       event.preventDefault();
       f3Held = true;
