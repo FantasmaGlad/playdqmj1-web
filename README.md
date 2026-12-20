@@ -2,6 +2,24 @@
 
 Static web shell and public leaderboard portal for [play.dqmj1.wiki](https://play.dqmj1.wiki).
 
+## Layout
+
+| Directory | Responsibility |
+| :--- | :--- |
+| `src/shell/` | WASM loader, `window.playdqmj1` bridge, WebGPU and WebGL2 detection, Adaptive, Classic DS 256x192, and split screen layout, AudioWorklet driver, OPFS ROM cache, F3 overlay |
+| `src/portal/` | Strict JSON validators and DOM views for `/api/v1/leaderboards`, `/api/v1/replays`, and `/api/v1/status` |
+| `public/` | Static HTML, CSS, AudioWorklet processor, web manifest, and strict COOP, COEP, CORP, and CSP `_headers` |
+
+## Validation
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm run lint
+pnpm test
+pnpm run build
+```
+
 ## License
 
 MIT: [LICENSE](LICENSE).

@@ -1,0 +1,8 @@
+{
+  "name": "PlayDQMJ1",
+  "short_name": "PlayDQMJ1",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b111e",
+  "theme_color": "#0b111e"
+}
