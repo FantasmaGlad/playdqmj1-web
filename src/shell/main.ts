@@ -47,6 +47,7 @@ async function boot(): Promise<void> {
   let currentMode: DisplayModeName = "adaptive";
   let vsyncUnlocked = false;
   let lastCpuMs = 0;
+  let lastOverlayMs = 0;
   let secondaryAttached = false;
 
   const syncLayout = (): void => {
@@ -54,10 +55,14 @@ async function boot(): Promise<void> {
     session?.resize(spec.primaryWidth, spec.primaryHeight, window.devicePixelRatio || 1);
   };
 
-  const refreshOverlay = (): void => {
+  const refreshOverlay = (force = true, nowMs = performance.now()): void => {
     if (!session) {
       return;
     }
+    if (!force && nowMs - lastOverlayMs < 100) {
+      return;
+    }
+    lastOverlayMs = nowMs;
     const snap = JSON.parse(session.debug_snapshot_json()) as DebugSnapshot;
     renderF3Overlay(dom.f3El, snap, session.is_f3_visible());
     if (currentMode === "dual_window" && syncChannel) {
@@ -65,7 +70,7 @@ async function boot(): Promise<void> {
     }
   };
 
-  const scheduler = new FrameScheduler((dtMs) => {
+  const scheduler = new FrameScheduler((dtMs, nowMs) => {
     if (!session) {
       return;
     }
@@ -73,7 +78,7 @@ async function boot(): Promise<void> {
     session.tick_frame(dtMs, lastCpuMs, 0);
     lastCpuMs = performance.now() - cpuStart;
     if (session.is_f3_visible() || currentMode === "dual_window") {
-      refreshOverlay();
+      refreshOverlay(false, nowMs);
     }
   });
 
@@ -138,9 +143,9 @@ async function boot(): Promise<void> {
     },
     toggleVsync(): boolean {
       vsyncUnlocked = !vsyncUnlocked;
-      scheduler.setUnlocked(vsyncUnlocked);
+      scheduler.setLowLatency(vsyncUnlocked);
       session?.set_vsync(vsyncUnlocked);
-      refreshOverlay();
+      refreshOverlay(true);
       return vsyncUnlocked;
     },
     pressF3(combo: string): string | null {
@@ -167,7 +172,7 @@ async function boot(): Promise<void> {
     onQuality: actions.setQuality,
     onVsync(unlocked: boolean): boolean {
       vsyncUnlocked = unlocked;
-      scheduler.setUnlocked(unlocked);
+      scheduler.setLowLatency(unlocked);
       return session ? session.set_vsync(unlocked) : true;
     },
     onPressF3: actions.pressF3,

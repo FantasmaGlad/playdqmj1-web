@@ -9,6 +9,7 @@ import {
 } from "../dist/js/portal/validators.js";
 import { createBridge } from "../dist/js/shell/bridge.js";
 import { parseHeadersFile, validateSecurityHeaders } from "../dist/js/shell/headers.js";
+import { FrameScheduler } from "../dist/js/shell/loop.js";
 import { computeCanvasSpec } from "../dist/js/shell/viewport.js";
 
 test("public _headers satisfies COOP, COEP, CORP, and CSP invariants", () => {
@@ -119,4 +120,13 @@ test("bridge contract handles unloaded session and settings safely", () => {
   assert.equal(bridge.setQuality("ultra"), true);
   assert.equal(bridge.setVsyncUnlocked(true), true);
   assert.ok(bridge.version.startsWith("0.1.0+"));
+});
+
+test("frame scheduler tracks low-latency mode without MessageChannel busy spin", () => {
+  const loopSrc = readFileSync("src/shell/loop.ts", "utf8");
+  assert.equal(loopSrc.includes("MessageChannel"), false);
+  const scheduler = new FrameScheduler(() => undefined);
+  assert.equal(scheduler.isLowLatency(), false);
+  scheduler.setLowLatency(true);
+  assert.equal(scheduler.isLowLatency(), true);
 });
