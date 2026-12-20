@@ -3,62 +3,74 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PlayDQMJ1</title>
+    <title>Client</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to viewport</a>
+
     <header class="topbar">
-      <div class="brand">PlayDQMJ1</div>
-      <nav class="tabs" aria-label="Primary">
-        <button type="button" data-tab="play" class="tab active">Play</button>
-        <button type="button" data-tab="leaderboards" class="tab">Leaderboards</button>
-        <button type="button" data-tab="replays" class="tab">Replays</button>
-        <button type="button" data-tab="status" class="tab">Status</button>
+      <nav class="tabs" aria-label="Views">
+        <button type="button" data-tab="play" class="tab active" aria-pressed="true">Viewport</button>
+        <button type="button" data-tab="leaderboards" class="tab" aria-pressed="false">Leaderboards</button>
+        <button type="button" data-tab="replays" class="tab" aria-pressed="false">Replays</button>
+        <button type="button" data-tab="status" class="tab" aria-pressed="false">Status</button>
       </nav>
-      <div class="controls">
-        <label class="file-btn">
+      <div class="controls" role="toolbar" aria-label="Session controls">
+        <label class="file-btn" for="rom-input">
           <span>Load ROM</span>
           <input id="rom-input" type="file" accept=".nds" />
         </label>
-        <select id="display-mode" aria-label="Display mode">
+        <label class="sr-only" for="quality-preset">Quality</label>
+        <select id="quality-preset" aria-label="Quality">
+          <option value="ultra" selected>Quality: Ultra</option>
+          <option value="high">Quality: High</option>
+          <option value="classic">Quality: Classic</option>
+        </select>
+        <label class="sr-only" for="display-mode">Display</label>
+        <select id="display-mode" aria-label="Display">
           <option value="adaptive">Adaptive</option>
           <option value="classic_ds">Classic DS 256x192</option>
           <option value="split_screen">Split Screen</option>
+          <option value="dual_window">Dual Window</option>
         </select>
-        <button type="button" id="audio-toggle">Audio Off</button>
-        <button type="button" id="f3-toggle">F3</button>
+        <button type="button" id="vsync-toggle" aria-pressed="false">VSync: Auto</button>
+        <button type="button" id="audio-toggle" aria-pressed="false">Audio: Off</button>
+        <button type="button" id="f3-toggle" aria-pressed="false">F3</button>
       </div>
     </header>
 
-    <main>
-      <section id="view-play" class="view active">
+    <main id="main-content">
+      <section id="view-play" class="view active" aria-label="Game viewport">
         <div class="stage-bar">
-          <span id="shell-status">Waiting for ROM</span>
+          <span id="shell-status" role="status" aria-live="polite">Waiting for ROM</span>
+          <label class="sr-only" for="model-select">Model</label>
           <select id="model-select" aria-label="Model" disabled></select>
-          <select id="seq-select" aria-label="Music sequence" disabled></select>
+          <label class="sr-only" for="seq-select">Audio track</label>
+          <select id="seq-select" aria-label="Audio track" disabled></select>
           <button type="button" id="opfs-clear">Clear Cache</button>
         </div>
         <div id="stage-root" class="stage mode-adaptive">
-          <canvas id="gpu-canvas" width="1280" height="720"></canvas>
-          <canvas id="gpu-canvas-secondary" width="640" height="720" hidden></canvas>
-          <aside id="f3-overlay" class="f3-overlay" hidden></aside>
+          <canvas id="gpu-canvas" width="1280" height="720" aria-label="Primary display"></canvas>
+          <canvas id="gpu-canvas-secondary" width="640" height="720" aria-label="Secondary display" hidden></canvas>
+          <aside id="f3-overlay" class="f3-overlay" aria-label="Diagnostics" hidden></aside>
         </div>
       </section>
 
-      <section id="view-leaderboards" class="view" hidden>
+      <section id="view-leaderboards" class="view" aria-label="Leaderboards" hidden>
         <div class="portal-bar">
-          <button type="button" data-league="vanilla" class="league-btn active">Vanilla</button>
-          <button type="button" data-league="untested" class="league-btn">Untested</button>
+          <button type="button" data-league="vanilla" class="league-btn active" aria-pressed="true">Vanilla</button>
+          <button type="button" data-league="untested" class="league-btn" aria-pressed="false">Untested</button>
         </div>
         <div id="leaderboards-body" class="portal-body"></div>
       </section>
 
-      <section id="view-replays" class="view" hidden>
+      <section id="view-replays" class="view" aria-label="Replays" hidden>
         <div id="replays-body" class="portal-body"></div>
       </section>
 
-      <section id="view-status" class="view" hidden>
+      <section id="view-status" class="view" aria-label="Server status" hidden>
         <div id="status-body" class="portal-body"></div>
       </section>
     </main>

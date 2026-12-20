@@ -51,6 +51,7 @@ export function computeCanvasSpec(
         stageClass: "stage mode-split",
       };
     case "adaptive":
+    case "dual_window":
       return {
         primaryWidth: safeW,
         primaryHeight: safeH,

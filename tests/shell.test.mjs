@@ -30,7 +30,7 @@ test("security header audit rejects missing or weakened isolation headers", () =
   assert.ok(bad.invalid.some((msg) => msg.includes("cross-origin-opener-policy")));
 });
 
-test("viewport geometry computes Adaptive, Classic DS 256x192, and Split Screen", () => {
+test("viewport geometry computes Adaptive, Classic DS, Split Screen, and Dual Window", () => {
   const adaptive = computeCanvasSpec("adaptive", 1920, 1080);
   assert.equal(adaptive.primaryWidth, 1920);
   assert.equal(adaptive.primaryHeight, 1080);
@@ -45,6 +45,10 @@ test("viewport geometry computes Adaptive, Classic DS 256x192, and Split Screen"
   assert.equal(split.primaryWidth, 640);
   assert.equal(split.primaryHeight, 720);
   assert.equal(split.showSecondary, true);
+
+  const dual = computeCanvasSpec("dual_window", 1280, 720);
+  assert.equal(dual.primaryWidth, 1280);
+  assert.equal(dual.showSecondary, false);
 });
 
 test("portal validators accept valid API payloads and reject malformed or unsafe URLs", () => {
@@ -91,24 +95,28 @@ test("portal validators accept valid API payloads and reject malformed or unsafe
     status: "ok",
     playersOnline: 42,
     activeMatches: 9,
-    version: "0.1.0",
+    version: "0.1.0+abc1234",
   });
   assert.ok(status);
   assert.equal(status.playersOnline, 42);
   assert.equal(validateServerStatus({ status: 123 }), null);
 });
 
-test("bridge contract handles unloaded session safely", () => {
+test("bridge contract handles unloaded session and settings safely", () => {
   const bridge = createBridge({
     getSession: () => null,
     onLoadRom: async () => "{}",
     onSelectModel: () => "{}",
     onSelectSequence: () => false,
     onDisplayMode: () => true,
+    onQuality: () => true,
+    onVsync: () => true,
     onPressF3: () => null,
     gpu: { webgpu: true, webgl2: true, preferred: "webgpu" },
   });
   assert.equal(bridge.getSnapshot(), null);
   assert.deepEqual(bridge.listModels(), []);
-  assert.equal(bridge.gpu.preferred, "webgpu");
+  assert.equal(bridge.setQuality("ultra"), true);
+  assert.equal(bridge.setVsyncUnlocked(true), true);
+  assert.ok(bridge.version.startsWith("0.1.0+"));
 });

@@ -2,25 +2,25 @@ import type { DebugSnapshot } from "./types.js";
 
 export function formatLeftColumn(snap: DebugSnapshot): string {
   return [
-    `PlayDQMJ1 ${snap.version} (${snap.target})`,
+    `${snap.version} (${snap.target})`,
     `ROM: ${snap.rom_region} [${snap.rom_sha256_prefix}]`,
     `Instance: ${snap.instance_id} | Tick: ${snap.logic_tick}`,
     `FPS: ${snap.fps_instant.toFixed(1)} (min ${snap.fps_min.toFixed(1)} | 1% ${snap.fps_one_percent_low.toFixed(1)})`,
     `Frame: CPU ${snap.cpu_ms.toFixed(2)} ms | GPU ${snap.gpu_ms.toFixed(2)} ms`,
     `Mesh: ${snap.draw_calls} draws | ${snap.triangles} tris | ${snap.active_textures} tex (${snap.vram_kb} KiB)`,
     `Audio: SSEQ ${snap.audio_sseq_id ?? "none"} | SBNK ${snap.audio_sbnk_id ?? "none"} | ${snap.audio_active_channels}/16 ch @ ${snap.audio_sample_rate} Hz`,
-    `Map: ${snap.map_name || "none"}`,
+    `Asset: ${snap.map_name || "none"}`,
   ].join("\n");
 }
 
 export function formatRightColumn(snap: DebugSnapshot): string {
   return [
     `GPU: ${snap.gpu_backend}`,
-    `Adapter: ${snap.gpu_adapter}`,
+    `Adapter: ${snap.gpu_adapter || "default"}`,
     `Display: ${snap.width}x${snap.height} @ ${snap.dpi_scale.toFixed(2)}x (${snap.display_mode})`,
+    `Quality: ${snap.quality_preset} | Sync: ${snap.vsync_mode}`,
     `Heap: ${snap.heap_mib.toFixed(1)} MiB | OPFS assets: ${snap.opfs_cached_assets}`,
     `Net: ${snap.net_rtt_ms === null ? "offline" : `${snap.net_rtt_ms} ms`} | League: ${snap.league}`,
-    `Bridge: ${snap.control_bridge} | Replay: ${snap.replay_active ? "on" : "off"}`,
     `Keys: F3 toggle | F3+P/G/B/R/D | F3+C copy JSON`,
   ].join("\n");
 }
