@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const MAX_STATIC_BYTES = 102_400;
@@ -21,10 +21,22 @@ function totalBytes(dir) {
   return sum;
 }
 
+function resolveBuildVersion() {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+  let commit = "dev";
+  try {
+    commit = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {}
+  return `${pkg.version}+${commit}`;
+}
+
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
 execFileSync("./node_modules/.bin/tsc", [], { stdio: "inherit" });
 cpSync("public", "dist", { recursive: true });
+
+const version = resolveBuildVersion();
+writeFileSync("dist/version.json", `${JSON.stringify({ version })}\n`, "utf8");
 
 const headersMod = await import("../dist/js/shell/headers.js");
 const rawHeaders = readFileSync("dist/_headers", "utf8");
@@ -41,4 +53,4 @@ if (bytes > MAX_STATIC_BYTES) {
   process.exit(1);
 }
 
-console.log(`build ok (static_bytes=${bytes}, headers=verified)`);
+console.log(`build ok (version=${version}, static_bytes=${bytes}, headers=verified)`);

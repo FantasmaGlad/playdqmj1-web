@@ -2,49 +2,17 @@ import { initPortal } from "../portal/portal.js";
 import { DsAudioEngine } from "./audio.js";
 import { createBridge } from "./bridge.js";
 import { bindF3Shortcuts, renderF3Overlay } from "./debug-f3.js";
+import { populateSelect, queryShellDom, type ShellActions, wireDomEvents } from "./dom.js";
+import { FrameScheduler } from "./loop.js";
 import { OpfsCache } from "./opfs.js";
-import type { DebugSnapshot, DisplayModeName, WasmModuleExports, WasmSession } from "./types.js";
+import type {
+  DebugSnapshot,
+  DisplayModeName,
+  QualityPresetName,
+  WasmModuleExports,
+  WasmSession,
+} from "./types.js";
 import { applyViewportLayout, detectGpuCapabilities } from "./viewport.js";
-
-interface ShellDom {
-  statusEl: HTMLSpanElement;
-  stageRoot: HTMLDivElement;
-  canvas: HTMLCanvasElement;
-  secondary: HTMLCanvasElement;
-  f3El: HTMLElement;
-  romInput: HTMLInputElement;
-  modeSelect: HTMLSelectElement;
-  modelSelect: HTMLSelectElement;
-  seqSelect: HTMLSelectElement;
-  audioBtn: HTMLButtonElement;
-  f3Btn: HTMLButtonElement;
-  clearBtn: HTMLButtonElement;
-}
-
-function requireEl<T extends HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) {
-    throw new Error(`Missing DOM element: ${id}`);
-  }
-  return el as T;
-}
-
-function queryShellDom(): ShellDom {
-  return {
-    statusEl: requireEl<HTMLSpanElement>("shell-status"),
-    stageRoot: requireEl<HTMLDivElement>("stage-root"),
-    canvas: requireEl<HTMLCanvasElement>("gpu-canvas"),
-    secondary: requireEl<HTMLCanvasElement>("gpu-canvas-secondary"),
-    f3El: requireEl<HTMLElement>("f3-overlay"),
-    romInput: requireEl<HTMLInputElement>("rom-input"),
-    modeSelect: requireEl<HTMLSelectElement>("display-mode"),
-    modelSelect: requireEl<HTMLSelectElement>("model-select"),
-    seqSelect: requireEl<HTMLSelectElement>("seq-select"),
-    audioBtn: requireEl<HTMLButtonElement>("audio-toggle"),
-    f3Btn: requireEl<HTMLButtonElement>("f3-toggle"),
-    clearBtn: requireEl<HTMLButtonElement>("opfs-clear"),
-  };
-}
 
 async function loadWasmModule(): Promise<WasmModuleExports | null> {
   try {
@@ -57,77 +25,15 @@ async function loadWasmModule(): Promise<WasmModuleExports | null> {
   }
 }
 
-function populateSelect(select: HTMLSelectElement, items: string[]): void {
-  select.replaceChildren();
-  for (let i = 0; i < items.length; i += 1) {
-    const option = document.createElement("option");
-    option.value = String(i);
-    option.textContent = items[i] ?? "";
-    select.append(option);
+function collectModelNames(session: WasmSession): string[] {
+  const names: string[] = [];
+  for (let i = 0; i < session.model_count(); i += 1) {
+    const name = session.model_name(i);
+    if (name !== undefined) {
+      names.push(name);
+    }
   }
-  select.disabled = items.length === 0;
-}
-
-function startRenderLoop(getSession: () => WasmSession | null, onOverlay: () => void): void {
-  let lastTs = performance.now();
-  let lastCpuMs = 0;
-  const loop = (now: number): void => {
-    const dt = Math.max(0.1, now - lastTs);
-    lastTs = now;
-    const session = getSession();
-    if (session) {
-      const cpuStart = performance.now();
-      session.tick_frame(dt, lastCpuMs, 0);
-      lastCpuMs = performance.now() - cpuStart;
-      if (session.is_f3_visible()) {
-        onOverlay();
-      }
-    }
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
-}
-
-interface ShellActions {
-  loadRomBytes: (bytes: Uint8Array, persist: boolean) => Promise<string>;
-  selectModel: (index: number) => string;
-  selectSequence: (index: number) => boolean;
-  setDisplayMode: (mode: DisplayModeName) => boolean;
-  pressF3: (combo: string) => string | null;
-  toggleAudio: () => Promise<boolean>;
-  clearCache: () => Promise<boolean>;
-}
-
-function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
-  dom.romInput.addEventListener("change", () => {
-    const file = dom.romInput.files?.[0];
-    if (file) {
-      void file.arrayBuffer().then((buf) => actions.loadRomBytes(new Uint8Array(buf), true));
-    }
-  });
-  dom.modeSelect.addEventListener("change", () => {
-    actions.setDisplayMode(dom.modeSelect.value as DisplayModeName);
-  });
-  dom.modelSelect.addEventListener("change", () => {
-    actions.selectModel(Number(dom.modelSelect.value));
-  });
-  dom.seqSelect.addEventListener("change", () => {
-    actions.selectSequence(Number(dom.seqSelect.value));
-  });
-  dom.audioBtn.addEventListener("click", () => {
-    void actions.toggleAudio().then((active) => {
-      dom.audioBtn.textContent = active ? "Audio On" : "Audio Off";
-      dom.audioBtn.classList.toggle("active", active);
-    });
-  });
-  dom.f3Btn.addEventListener("click", () => {
-    actions.pressF3("F3");
-  });
-  dom.clearBtn.addEventListener("click", () => {
-    void actions.clearCache().then((cleared) => {
-      dom.statusEl.textContent = cleared ? "OPFS cache cleared" : "OPFS cache empty";
-    });
-  });
+  return names;
 }
 
 async function boot(): Promise<void> {
@@ -135,8 +41,13 @@ async function boot(): Promise<void> {
   const gpu = detectGpuCapabilities();
   const opfs = new OpfsCache();
   const audio = new DsAudioEngine();
+  const syncChannel =
+    typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("dual-screen-sync") : null;
   let session: WasmSession | null = null;
   let currentMode: DisplayModeName = "adaptive";
+  let vsyncUnlocked = false;
+  let lastCpuMs = 0;
+  let secondaryAttached = false;
 
   const syncLayout = (): void => {
     const spec = applyViewportLayout(dom.stageRoot, dom.canvas, dom.secondary, currentMode);
@@ -149,7 +60,22 @@ async function boot(): Promise<void> {
     }
     const snap = JSON.parse(session.debug_snapshot_json()) as DebugSnapshot;
     renderF3Overlay(dom.f3El, snap, session.is_f3_visible());
+    if (currentMode === "dual_window" && syncChannel) {
+      syncChannel.postMessage(snap);
+    }
   };
+
+  const scheduler = new FrameScheduler((dtMs) => {
+    if (!session) {
+      return;
+    }
+    const cpuStart = performance.now();
+    session.tick_frame(dtMs, lastCpuMs, 0);
+    lastCpuMs = performance.now() - cpuStart;
+    if (session.is_f3_visible() || currentMode === "dual_window") {
+      refreshOverlay();
+    }
+  });
 
   const actions: ShellActions = {
     async loadRomBytes(bytes: Uint8Array, persist: boolean): Promise<string> {
@@ -159,22 +85,16 @@ async function boot(): Promise<void> {
       const t0 = performance.now();
       const summaryJson = session.load_rom(bytes);
       const elapsedMs = performance.now() - t0;
-      const names: string[] = [];
-      for (let i = 0; i < session.model_count(); i += 1) {
-        const name = session.model_name(i);
-        if (name !== undefined) {
-          names.push(name);
-        }
-      }
+      const names = collectModelNames(session);
       populateSelect(dom.modelSelect, names);
       populateSelect(
         dom.seqSelect,
-        Array.from({ length: 64 }, (_, idx) => `SSEQ ${idx}`),
+        Array.from({ length: 64 }, (_, idx) => `Track ${idx}`),
       );
       if (persist) {
         await opfs.saveRom(bytes);
       }
-      dom.statusEl.textContent = `ROM loaded in ${elapsedMs.toFixed(0)} ms (${names.length} models, GPU: ${gpu.preferred})`;
+      dom.statusEl.textContent = `Loaded in ${elapsedMs.toFixed(0)} ms (${names.length} models, ${gpu.preferred})`;
       refreshOverlay();
       return summaryJson;
     },
@@ -191,9 +111,37 @@ async function boot(): Promise<void> {
       currentMode = mode;
       dom.modeSelect.value = mode;
       syncLayout();
+      if (mode === "dual_window") {
+        window.open("/secondary.html", "secondary-display", "width=768,height=576");
+      } else if ((mode === "classic_ds" || mode === "split_screen") && session && !secondaryAttached) {
+        secondaryAttached = true;
+        const activeSession = session;
+        scheduler.stop();
+        void activeSession
+          .attach_secondary_canvas(dom.secondary)
+          .catch(() => {
+            secondaryAttached = false;
+          })
+          .finally(() => {
+            scheduler.start();
+          });
+      }
       const ok = session ? session.set_display_mode(mode) : true;
       refreshOverlay();
       return ok;
+    },
+    setQuality(preset: QualityPresetName): boolean {
+      dom.qualitySelect.value = preset;
+      const ok = session ? session.set_quality(preset) : true;
+      refreshOverlay();
+      return ok;
+    },
+    toggleVsync(): boolean {
+      vsyncUnlocked = !vsyncUnlocked;
+      scheduler.setUnlocked(vsyncUnlocked);
+      session?.set_vsync(vsyncUnlocked);
+      refreshOverlay();
+      return vsyncUnlocked;
     },
     pressF3(combo: string): string | null {
       if (!session) {
@@ -216,6 +164,12 @@ async function boot(): Promise<void> {
     onSelectModel: actions.selectModel,
     onSelectSequence: actions.selectSequence,
     onDisplayMode: actions.setDisplayMode,
+    onQuality: actions.setQuality,
+    onVsync(unlocked: boolean): boolean {
+      vsyncUnlocked = unlocked;
+      scheduler.setUnlocked(unlocked);
+      return session ? session.set_vsync(unlocked) : true;
+    },
     onPressF3: actions.pressF3,
     gpu,
   });
@@ -228,7 +182,7 @@ async function boot(): Promise<void> {
 
   const wasm = await loadWasmModule();
   if (!wasm) {
-    dom.statusEl.textContent = `Shell ready (WASM bundle not mounted, GPU: ${gpu.preferred})`;
+    dom.statusEl.textContent = `Ready (WASM unmounted, ${gpu.preferred})`;
     return;
   }
   const candidate = new wasm.PlayDqmj1Session(48_000, 0);
@@ -237,16 +191,16 @@ async function boot(): Promise<void> {
   try {
     await candidate.probe_gpu_for_canvas(dom.canvas);
   } catch {
-    dom.statusEl.textContent = `WASM loaded without GPU surface (preferred: ${gpu.preferred})`;
+    dom.statusEl.textContent = `Loaded without GPU surface (${gpu.preferred})`;
   }
   session = candidate;
   const cachedRom = await opfs.loadRom();
   if (cachedRom) {
     await actions.loadRomBytes(cachedRom, false);
   } else {
-    dom.statusEl.textContent = `Ready (GPU: ${gpu.preferred}, isolated: ${String(crossOriginIsolated)})`;
+    dom.statusEl.textContent = `Ready (${session.version()}, ${gpu.preferred}, isolated: ${String(crossOriginIsolated)})`;
   }
-  startRenderLoop(() => session, refreshOverlay);
+  scheduler.start();
 }
 
 void boot();

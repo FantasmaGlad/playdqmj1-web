@@ -1,8 +1,8 @@
 {
-  "name": "PlayDQMJ1",
-  "short_name": "PlayDQMJ1",
+  "name": "Client",
+  "short_name": "Client",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b111e",
-  "theme_color": "#0b111e"
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
 }

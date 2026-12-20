@@ -3,6 +3,7 @@ import type {
   DisplayModeName,
   GpuCapabilities,
   PlayDqmj1Bridge,
+  QualityPresetName,
   WasmSession,
 } from "./types.js";
 
@@ -12,19 +13,25 @@ export interface BridgeCallbacks {
   onSelectModel: (index: number) => string;
   onSelectSequence: (index: number) => boolean;
   onDisplayMode: (mode: DisplayModeName) => boolean;
+  onQuality: (preset: QualityPresetName) => boolean;
+  onVsync: (unlocked: boolean) => boolean;
   onPressF3: (combo: string) => string | null;
   gpu: GpuCapabilities;
 }
 
 export function createBridge(callbacks: BridgeCallbacks): PlayDqmj1Bridge {
   return {
-    version: "0.1.0",
+    get version(): string {
+      return callbacks.getSession()?.version() ?? "0.1.0+dev";
+    },
     isolated: typeof crossOriginIsolated === "boolean" ? crossOriginIsolated : false,
     gpu: callbacks.gpu,
     loadRomBytes: (bytes: Uint8Array) => callbacks.onLoadRom(bytes),
     selectModel: (index: number) => callbacks.onSelectModel(index),
     selectSequence: (index: number) => callbacks.onSelectSequence(index),
     setDisplayMode: (mode: DisplayModeName) => callbacks.onDisplayMode(mode),
+    setQuality: (preset: QualityPresetName) => callbacks.onQuality(preset),
+    setVsyncUnlocked: (unlocked: boolean) => callbacks.onVsync(unlocked),
     pressF3: (combo: string) => callbacks.onPressF3(combo),
     getSnapshot(): DebugSnapshot | null {
       const session = callbacks.getSession();

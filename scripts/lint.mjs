@@ -37,6 +37,14 @@ const html = readFileSync("public/index.html", "utf8");
 if (/https?:\/\//i.test(html)) {
   errors.push("public/index.html: external URLs are forbidden");
 }
+if (/playdqmj1/i.test(html)) {
+  errors.push("public/index.html: branding title must not appear in dev UI");
+}
+
+const manifest = readFileSync("public/manifest.webmanifest", "utf8");
+if (/playdqmj1/i.test(manifest)) {
+  errors.push("public/manifest.webmanifest: branding title must not appear in dev UI");
+}
 
 const headersText = readFileSync("public/_headers", "utf8");
 for (const required of [

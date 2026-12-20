@@ -1,4 +1,5 @@
-export type DisplayModeName = "adaptive" | "classic_ds" | "split_screen";
+export type DisplayModeName = "adaptive" | "classic_ds" | "split_screen" | "dual_window";
+export type QualityPresetName = "ultra" | "high" | "classic";
 
 export interface DebugSnapshot {
   version: string;
@@ -24,6 +25,8 @@ export interface DebugSnapshot {
   height: number;
   dpi_scale: number;
   display_mode: string;
+  quality_preset: string;
+  vsync_mode: string;
   audio_sseq_id: number | null;
   audio_sbnk_id: number | null;
   audio_active_channels: number;
@@ -41,6 +44,7 @@ export interface DebugSnapshot {
 }
 
 export interface WasmSession {
+  version(): string;
   load_rom(bytes: Uint8Array): string;
   model_count(): number;
   model_name(index: number): string | undefined;
@@ -48,12 +52,15 @@ export interface WasmSession {
   select_sequence(seqIndex: number): boolean;
   render_audio_block(frames: number): Float32Array;
   set_display_mode(mode: string): boolean;
+  set_quality(preset: string): boolean;
+  set_vsync(unlocked: boolean): boolean;
   resize(width: number, height: number, dpiScale: number): void;
   tick_frame(dtMs: number, cpuMs: number, gpuMs: number): boolean;
   handle_f3_shortcut(combo: string): string | undefined;
   is_f3_visible(): boolean;
   debug_snapshot_json(): string;
   probe_gpu_for_canvas(canvas: HTMLCanvasElement): Promise<string>;
+  attach_secondary_canvas(canvas: HTMLCanvasElement): Promise<boolean>;
 }
 
 export interface WasmModuleExports {
@@ -75,6 +82,8 @@ export interface PlayDqmj1Bridge {
   selectModel(index: number): string;
   selectSequence(index: number): boolean;
   setDisplayMode(mode: DisplayModeName): boolean;
+  setQuality(preset: QualityPresetName): boolean;
+  setVsyncUnlocked(unlocked: boolean): boolean;
   pressF3(combo: string): string | null;
   getSnapshot(): DebugSnapshot | null;
   listModels(): string[];
