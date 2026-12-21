@@ -4,6 +4,7 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
     this.queue = [];
     this.offset = 0;
     this.requested = false;
+    this.underruns = 0;
     this.port.onmessage = (event) => {
       if (event.data && event.data.type === "clear") {
         this.queue = [];
@@ -11,7 +12,11 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
         this.requested = false;
         return;
       }
-      if (event.data instanceof Float32Array && event.data.length > 0) {
+      if (
+        event.data instanceof Float32Array &&
+        event.data.length > 0 &&
+        event.data.length % 2 === 0
+      ) {
         this.requested = false;
         if (this.queue.length < 24) {
           this.queue.push(event.data);
@@ -23,7 +28,7 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
   requestMore(frames) {
     if (!this.requested) {
       this.requested = true;
-      this.port.postMessage({ type: "need", frames });
+      this.port.postMessage({ type: "need", frames, underruns: this.underruns });
     }
   }
 
@@ -37,6 +42,7 @@ class DsAudioWorkletProcessor extends AudioWorkletProcessor {
     let frame = 0;
     while (frame < left.length) {
       if (this.queue.length === 0) {
+        this.underruns += 1;
         left.fill(0, frame);
         right.fill(0, frame);
         this.requestMore(2048);
