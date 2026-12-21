@@ -46,6 +46,8 @@ export interface DebugSnapshot {
 export interface WasmSession {
   version(): string;
   load_rom(bytes: Uint8Array): string;
+  rom_generation(): number;
+  set_rom_sha256(generation: number, hex: string): boolean;
   model_count(): number;
   model_name(index: number): string | undefined;
   select_model(index: number): string;
@@ -86,6 +88,7 @@ export interface PlayDqmj1Bridge {
   setDisplayMode(mode: DisplayModeName): boolean;
   setQuality(preset: QualityPresetName): boolean;
   setVsyncUnlocked(unlocked: boolean): boolean;
+  setFramePacing(mode: unknown): boolean;
   pressF3(combo: string): string | null;
   getSnapshot(): DebugSnapshot | null;
   listModels(): string[];

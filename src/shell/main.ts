@@ -1,9 +1,17 @@
 import { DsAudioEngine } from "./audio.js";
 import { createBridge } from "./bridge.js";
 import { bindF3Shortcuts, renderF3Overlay } from "./debug-f3.js";
-import { populateSelect, queryShellDom, type ShellActions, wireDomEvents } from "./dom.js";
+import {
+  populateSelect,
+  queryShellDom,
+  renderPacingButton,
+  type ShellActions,
+  wireDomEvents,
+} from "./dom.js";
 import { FrameScheduler } from "./loop.js";
 import { OpfsCache } from "./opfs.js";
+import { type FramePacingName, ShellPacing } from "./pacing.js";
+import { attachRomDigest, loadRomFile, loadRomIntoSession } from "./rom.js";
 import type {
   DebugSnapshot,
   DisplayModeName,
@@ -55,7 +63,6 @@ async function boot(): Promise<void> {
     typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("dual-screen-sync") : null;
   let session: WasmSession | null = null;
   let currentMode: DisplayModeName = "adaptive";
-  let vsyncUnlocked = false;
   let lastCpuMs = 0;
   let lastOverlayMs = 0;
   let secondaryAttached = false;
@@ -74,9 +81,9 @@ async function boot(): Promise<void> {
     }
     lastOverlayMs = nowMs;
     const snap = JSON.parse(session.debug_snapshot_json()) as DebugSnapshot;
-    renderF3Overlay(dom.f3El, snap, session.is_f3_visible());
+    renderF3Overlay(dom.f3El, snap, session.is_f3_visible(), pacing.current());
     if (currentMode === "dual_window" && syncChannel) {
-      syncChannel.postMessage(snap);
+      syncChannel.postMessage({ snap, pacing: pacing.current() });
     }
   };
 
@@ -91,15 +98,22 @@ async function boot(): Promise<void> {
       refreshOverlay(false, nowMs);
     }
   });
+  const pacing = new ShellPacing(scheduler, () => session);
 
   const actions: ShellActions = {
     async loadRomBytes(bytes: Uint8Array, persist: boolean): Promise<string> {
       if (!session) {
         return JSON.stringify({ error: "wasm-unavailable" });
       }
+      const activeSession = session;
       const t0 = performance.now();
-      const summaryJson = session.load_rom(bytes);
+      const loaded = loadRomIntoSession(activeSession, bytes);
+      if (!loaded.ok) {
+        dom.statusEl.textContent = `ROM rejected: ${loaded.error}`;
+        return JSON.stringify({ error: "rom-rejected", detail: loaded.error });
+      }
       const elapsedMs = performance.now() - t0;
+      void attachRomDigest(activeSession, bytes).then(() => refreshOverlay());
       const names = collectModelNames(session);
       populateSelect(dom.modelSelect, names);
       const seqNames = collectSequenceNames(session);
@@ -112,8 +126,12 @@ async function boot(): Promise<void> {
       }
       dom.statusEl.textContent = `Loaded in ${elapsedMs.toFixed(0)} ms (${names.length} models, ${gpu.preferred})`;
       refreshOverlay();
-      return summaryJson;
+      return loaded.summary;
     },
+    loadRomFile: (file: Blob) =>
+      loadRomFile(file, (bytes) => actions.loadRomBytes(bytes, true), (message) => {
+        dom.statusEl.textContent = message;
+      }),
     selectModel(index: number): string {
       if (!session) {
         return JSON.stringify({ error: "wasm-unavailable" });
@@ -170,12 +188,10 @@ async function boot(): Promise<void> {
       refreshOverlay();
       return ok;
     },
-    toggleVsync(): boolean {
-      vsyncUnlocked = !vsyncUnlocked;
-      scheduler.setCap30Fps(vsyncUnlocked);
-      session?.set_vsync(vsyncUnlocked);
+    togglePacing(): FramePacingName {
+      const mode = pacing.toggle();
       refreshOverlay(true);
-      return vsyncUnlocked;
+      return mode;
     },
     pressF3(combo: string): string | null {
       if (!session) {
@@ -202,10 +218,10 @@ async function boot(): Promise<void> {
     onSelectSequence: actions.selectSequence,
     onDisplayMode: actions.setDisplayMode,
     onQuality: actions.setQuality,
-    onVsync(unlocked: boolean): boolean {
-      vsyncUnlocked = unlocked;
-      scheduler.setCap30Fps(unlocked);
-      return session ? session.set_vsync(unlocked) : true;
+    onVsync: (unlocked: boolean) => pacing.setVsyncUnlocked(unlocked),
+    onFramePacing(mode: FramePacingName): void {
+      renderPacingButton(dom.vsyncBtn, pacing.setFramePacing(mode));
+      refreshOverlay(true);
     },
     onPressF3: actions.pressF3,
     gpu,
