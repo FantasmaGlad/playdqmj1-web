@@ -1,7 +1,7 @@
-import { DsAudioEngine } from "./audio.js";
 import { createBridge } from "./bridge.js";
 import { bindF3Shortcuts, renderF3Overlay } from "./debug-f3.js";
 import {
+  createAudioEngine,
   populateSelect,
   queryShellDom,
   renderPacingButton,
@@ -58,7 +58,7 @@ async function boot(): Promise<void> {
   const dom = queryShellDom();
   const gpu = detectGpuCapabilities();
   const opfs = new OpfsCache();
-  const audio = new DsAudioEngine();
+  const audio = createAudioEngine(dom);
   const syncChannel =
     typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("dual-screen-sync") : null;
   let session: WasmSession | null = null;
@@ -149,11 +149,7 @@ async function boot(): Promise<void> {
         if (audio.isRunning()) {
           audio.flush(session);
         } else {
-          void audio.start(session).then(() => {
-            dom.audioBtn.textContent = "Audio: On";
-            dom.audioBtn.classList.add("active");
-            dom.audioBtn.setAttribute("aria-pressed", "true");
-          });
+          audio.start(session);
         }
         refreshOverlay(true);
       }

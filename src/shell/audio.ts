@@ -1,83 +1,131 @@
+import { errorText } from "./rom.js";
 import type { WasmSession } from "./types.js";
+
+const PRIME_BLOCKS = 4;
+const PRIME_FRAMES = 2048;
+
+interface WorkletRequest {
+  type?: string;
+  frames?: number;
+}
 
 export class DsAudioEngine {
   private ctx: AudioContext | null = null;
+  private graph: Promise<AudioWorkletNode> | null = null;
   private worklet: AudioWorkletNode | null = null;
+  private session: WasmSession | null = null;
   private running = false;
+
+  constructor(
+    private readonly onState: (active: boolean) => void,
+    private readonly onError: (message: string) => void,
+  ) {}
 
   isRunning(): boolean {
     return this.running;
   }
 
-  async toggle(session: WasmSession | null): Promise<boolean> {
+  toggle(session: WasmSession | null): boolean {
     if (this.running) {
-      await this.stop();
+      this.stop();
       return false;
     }
-    if (!session) {
-      return false;
-    }
-    await this.start(session);
-    return this.running;
+    return this.start(session);
   }
 
-  async start(session: WasmSession): Promise<void> {
+  start(session: WasmSession | null): boolean {
+    if (!session || typeof AudioContext === "undefined") {
+      return false;
+    }
+    this.session = session;
     if (this.running) {
-      if (this.ctx && this.ctx.state === "suspended") {
-        await this.ctx.resume();
-      }
-      return;
+      return true;
     }
-    if (typeof AudioContext === "undefined") {
-      return;
-    }
-    const ctx = new AudioContext({ sampleRate: 48_000 });
-    await ctx.audioWorklet.addModule("/audio-worklet.js");
-    const node = new AudioWorkletNode(ctx, "ds-audio-processor", {
-      outputChannelCount: [2],
-    });
-    node.port.onmessage = (event: MessageEvent<{ type?: string; frames?: number }>) => {
-      if (event.data?.type === "need" && this.running) {
-        const frames = Math.min(4096, Math.max(256, event.data.frames ?? 2048));
-        const pcm = session.render_audio_block(frames);
-        node.port.postMessage(pcm);
-      }
-    };
-    node.connect(ctx.destination);
-    await ctx.resume();
-    this.ctx = ctx;
-    this.worklet = node;
     this.running = true;
-    this.prime(session);
+    this.onState(true);
+    void this.activate();
+    return true;
+  }
+
+  stop(): void {
+    if (!this.running) {
+      return;
+    }
+    this.running = false;
+    this.onState(false);
+    this.worklet?.port.postMessage({ type: "clear" });
+    const ctx = this.ctx;
+    if (ctx && ctx.state === "running") {
+      ctx.suspend().catch((err: unknown) => this.onError(`Audio suspend failed: ${errorText(err)}`));
+    }
   }
 
   flush(session: WasmSession | null): void {
     if (!this.running || !this.worklet || !session) {
       return;
     }
+    this.session = session;
     this.worklet.port.postMessage({ type: "clear" });
-    this.prime(session);
+    this.prime(this.worklet, session);
   }
 
-  async stop(): Promise<void> {
-    this.running = false;
-    if (this.worklet) {
-      this.worklet.disconnect();
+  private async activate(): Promise<void> {
+    try {
+      const node = await this.ensureGraph();
+      if (!this.running || !this.ctx) {
+        return;
+      }
+      node.port.postMessage({ type: "clear" });
+      if (this.session) {
+        this.prime(node, this.session);
+      }
+      await this.ctx.resume();
+    } catch (err) {
+      this.graph = null;
       this.worklet = null;
-    }
-    if (this.ctx) {
-      await this.ctx.close();
-      this.ctx = null;
+      if (this.running) {
+        this.running = false;
+        this.onState(false);
+      }
+      this.onError(`Audio unavailable: ${errorText(err)}`);
     }
   }
 
-  private prime(session: WasmSession): void {
-    if (!this.worklet) {
+  private ensureGraph(): Promise<AudioWorkletNode> {
+    this.graph ??= this.buildGraph();
+    return this.graph;
+  }
+
+  private async buildGraph(): Promise<AudioWorkletNode> {
+    const ctx = new AudioContext({ sampleRate: 48_000 });
+    this.ctx = ctx;
+    try {
+      await ctx.audioWorklet.addModule("/audio-worklet.js");
+    } catch (err) {
+      this.ctx = null;
+      await ctx.close();
+      throw err;
+    }
+    const node = new AudioWorkletNode(ctx, "ds-audio-processor", {
+      outputChannelCount: [2],
+    });
+    node.port.onmessage = (event: MessageEvent<WorkletRequest>) => this.serve(node, event.data);
+    node.connect(ctx.destination);
+    this.worklet = node;
+    return node;
+  }
+
+  private serve(node: AudioWorkletNode, request: WorkletRequest | undefined): void {
+    if (request?.type !== "need" || !this.running || !this.session) {
       return;
     }
-    for (let i = 0; i < 4; i += 1) {
-      const chunk = session.render_audio_block(2048);
-      this.worklet.port.postMessage(chunk);
+    const frames = Math.min(4096, Math.max(256, request.frames ?? PRIME_FRAMES));
+    node.port.postMessage(this.session.render_audio_block(frames));
+  }
+
+  private prime(node: AudioWorkletNode, session: WasmSession): void {
+    for (let i = 0; i < PRIME_BLOCKS; i += 1) {
+      node.port.postMessage(session.render_audio_block(PRIME_FRAMES));
     }
   }
 }

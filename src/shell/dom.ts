@@ -1,3 +1,4 @@
+import { DsAudioEngine } from "./audio.js";
 import { type FramePacingName, pacingButtonLabel } from "./pacing.js";
 import type { DisplayModeName, QualityPresetName } from "./types.js";
 
@@ -27,7 +28,7 @@ export interface ShellActions {
   loadRomFile: (file: Blob) => Promise<string>;
   togglePacing: () => FramePacingName;
   pressF3: (combo: string) => string | null;
-  toggleAudio: () => Promise<boolean>;
+  toggleAudio: () => boolean;
   clearCache: () => Promise<boolean>;
 }
 
@@ -99,11 +100,7 @@ export function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
     renderPacingButton(dom.vsyncBtn, actions.togglePacing());
   });
   dom.audioBtn.addEventListener("click", () => {
-    void actions.toggleAudio().then((active) => {
-      dom.audioBtn.textContent = active ? "Audio: On" : "Audio: Off";
-      dom.audioBtn.classList.toggle("active", active);
-      dom.audioBtn.setAttribute("aria-pressed", String(active));
-    });
+    renderAudioButton(dom.audioBtn, actions.toggleAudio());
   });
   dom.f3Btn.addEventListener("click", () => {
     actions.pressF3("F3");
@@ -116,4 +113,19 @@ export function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
       dom.statusEl.textContent = cleared ? "Cache cleared" : "Cache empty";
     });
   });
+}
+
+export function renderAudioButton(button: HTMLButtonElement, active: boolean): void {
+  button.textContent = active ? "Audio: On" : "Audio: Off";
+  button.classList.toggle("active", active);
+  button.setAttribute("aria-pressed", String(active));
+}
+
+export function createAudioEngine(dom: ShellDom): DsAudioEngine {
+  return new DsAudioEngine(
+    (active) => renderAudioButton(dom.audioBtn, active),
+    (message) => {
+      dom.statusEl.textContent = message;
+    },
+  );
 }
