@@ -12,10 +12,10 @@
 
     <header class="topbar">
       <nav class="tabs" aria-label="Views">
-        <button type="button" data-tab="play" class="tab active" aria-pressed="true">Viewport</button>
-        <button type="button" data-tab="leaderboards" class="tab" aria-pressed="false">Leaderboards</button>
-        <button type="button" data-tab="replays" class="tab" aria-pressed="false">Replays</button>
-        <button type="button" data-tab="status" class="tab" aria-pressed="false">Status</button>
+        <span aria-current="page">Viewport</span>
+        <a href="/leaderboards" target="_blank" rel="noopener">Leaderboards<span class="sr-only"> (opens in a new tab)</span></a>
+        <a href="/replays" target="_blank" rel="noopener">Replays<span class="sr-only"> (opens in a new tab)</span></a>
+        <a href="/status" target="_blank" rel="noopener">Status<span class="sr-only"> (opens in a new tab)</span></a>
       </nav>
       <div class="controls" role="toolbar" aria-label="Session controls">
         <label class="file-btn" for="rom-input">
@@ -56,22 +56,6 @@
           <canvas id="gpu-canvas-secondary" width="640" height="720" aria-label="Secondary display" hidden></canvas>
           <aside id="f3-overlay" class="f3-overlay" aria-label="Diagnostics" hidden></aside>
         </div>
-      </section>
-
-      <section id="view-leaderboards" class="view" aria-label="Leaderboards" hidden>
-        <div class="portal-bar">
-          <button type="button" data-league="vanilla" class="league-btn active" aria-pressed="true">Vanilla</button>
-          <button type="button" data-league="untested" class="league-btn" aria-pressed="false">Untested</button>
-        </div>
-        <div id="leaderboards-body" class="portal-body"></div>
-      </section>
-
-      <section id="view-replays" class="view" aria-label="Replays" hidden>
-        <div id="replays-body" class="portal-body"></div>
-      </section>
-
-      <section id="view-status" class="view" aria-label="Server status" hidden>
-        <div id="status-body" class="portal-body"></div>
       </section>
     </main>
 

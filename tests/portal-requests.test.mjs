@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { setImmediate as nextTick } from "node:timers/promises";
+import test from "node:test";
+
+import { getPage, PortalError } from "../dist/js/portal/request.js";
+
+test("portal links preserve the game and pages load no game runtime", () => {
+  const home = readFileSync("public/index.html", "utf8");
+  for (const route of ["leaderboards", "replays", "status"]) {
+    const page = readFileSync(`public/${route}/index.html`, "utf8");
+    assert.match(home, new RegExp(`href="/${route}" target="_blank" rel="noopener"`));
+    assert.match(page, new RegExp(`data-page="${route}"`));
+    assert.match(page, /src="\/js\/portal\/portal.js"/);
+    assert.doesNotMatch(page, /wasm|\/shell\//i);
+  }
+});
+
+test("responses must be valid UTF-8 JSON within the decoded size limit", async (t) => {
+  const signal = new AbortController().signal;
+  const headers = { "Content-Type": "application/json; charset=utf-8" };
+  const load = () => getPage("/api/v1/status", (data) => data, signal);
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("{}", { headers }));
+  assert.deepEqual(await load(), {});
+  const [, options] = fetch.mock.calls[0].arguments;
+  assert.equal(options.mode, "same-origin");
+  assert.equal(options.redirect, "error");
+  for (const response of [
+    new Response("{}"),
+    new Response("{", { headers }),
+    new Response(new Uint8Array([34, 0xff, 34]), { headers }),
+    new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(" ".repeat(32000)));
+        controller.enqueue(new TextEncoder().encode(" ".repeat(800) + "{}"));
+        controller.close();
+      },
+    }), { headers }),
+  ]) {
+    fetch.mock.mockImplementationOnce(async () => response);
+    await assert.rejects(load(), PortalError);
+  }
+});
+
+test("expired cursors, temporary outages and rate limits are actionable", async (t) => {
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 409 }));
+  const load = () => getPage("/api/v1/leaderboards", () => null, signal);
+  await assert.rejects(load(), { status: 409, message: /first page/ });
+  for (const [code, seconds, waitMs] of [[429, "4", 4000], [503, "15", 15000], [429, "?", 60000]]) {
+    fetch.mock.mockImplementationOnce(async () => new Response("", {
+      status: code, headers: { "Retry-After": seconds },
+    }));
+    await assert.rejects(load(), { status: code, waitMs });
+  }
+});
+
+class Element extends EventTarget {
+  children = [];
+  attributes = {};
+  dataset = {};
+  textContent = "";
+  classList = { add: (name) => { this.className = name; } };
+  child() {
+    const element = new Element();
+    this.append(element);
+    return element;
+  }
+  createTHead() { return this.child(); }
+  createTBody() { return this.child(); }
+  insertRow() { return this.child(); }
+  insertCell() { return this.child(); }
+  focus() { this.focused = true; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
+  click() { this.dispatchEvent(new Event("click")); }
+}
+
+function mount(t, page) {
+  const elements = { refresh: new Element(), message: new Element(), results: new Element(), pager: new Element() };
+  if (page !== "status") {
+    Object.assign(elements, { next: new Element(), previous: new Element(), position: new Element() });
+  }
+  const untested = new Element();
+  untested.dataset.league = "untested";
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    body: { dataset: { page } },
+    querySelector: (selector) => elements[selector.slice(1)] ?? null,
+    querySelectorAll: () => page === "leaderboards" ? [untested] : [],
+    getElementById: (id) => elements[id],
+    createElement: () => new Element(),
+  });
+  const hide = (hidden) => {
+    document.hidden = hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  globalThis.document = document;
+  globalThis.window = globalThis;
+  t.after(() => {
+    hide(true);
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+  return { ...elements, hide, untested };
+}
+
+test("new league selection discards late results and rejects the wrong league", async (t) => {
+  const { results, message, untested } = mount(t, "leaderboards");
+  const page = { league: "untested", updatedAt: "2026-01-01T00:00:00Z", stale: true, items: [], nextCursor: null };
+  const pending = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(page));
+  fetch.mock.mockImplementationOnce(() => pending.promise);
+  await import("../dist/js/portal/portal.js?league");
+  untested.click();
+  await nextTick();
+  assert.equal(fetch.mock.calls[0].arguments[1].signal.aborted, true);
+  assert.equal(fetch.mock.calls[1].arguments[0], "/api/v1/leaderboards?league=untested");
+  assert.match(results.children[0].children[0].textContent, /Outdated/);
+  pending.resolve(Response.json({ ...page, league: "vanilla" }));
+  await nextTick();
+  assert.equal(message.textContent, "");
+  fetch.mock.mockImplementationOnce(async () => Response.json({ ...page, league: "vanilla" }));
+  untested.click();
+  await nextTick();
+  assert.match(message.textContent, /league/);
+  assert.equal(results.children.length, 0);
+});
+
+test("status refresh pauses while hidden and honors a server cooldown across visibility changes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const { hide, refresh } = mount(t, "status");
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
+  fetch.mock.mockImplementationOnce(async () => new Response("", {
+    status: 429, headers: { "Retry-After": "45" },
+  }));
+  await import("../dist/js/portal/portal.js?status");
+  await nextTick();
+  assert.equal(refresh.disabled, true);
+  hide(true);
+  t.mock.timers.tick(30000);
+  hide(false);
+  t.mock.timers.tick(14999);
+  assert.equal(fetch.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  await nextTick();
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(refresh.disabled, false);
+  t.mock.timers.tick(29999);
+  assert.equal(fetch.mock.callCount(), 2);
+  t.mock.timers.tick(1);
+  await nextTick();
+  assert.equal(fetch.mock.callCount(), 3);
+  hide(true);
+  t.mock.timers.tick(90000);
+  assert.equal(fetch.mock.callCount(), 3);
+});
+
+test("pagination binds the league and cursor, restores focus and restarts on expiry", async (t) => {
+  const { results, message, next, previous, pager, position, refresh } = mount(t, "leaderboards");
+  const page = {
+    league: "vanilla", updatedAt: "2026-01-01T00:00:00Z", stale: false, nextCursor: "beef",
+    items: Array.from({ length: 50 }, (_, i) => ({
+      rank: i + 1, player: "Scout", playerId: i.toString(16).padStart(32, "0"), rating: 1000,
+      wins: 1, losses: 0, draws: 0, winningTeam: [7, 42],
+    })),
+  };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(page));
+  await import("../dist/js/portal/portal.js?pages");
+  await nextTick();
+  assert.equal(pager.hidden, false);
+  assert.equal(previous.disabled, true);
+  assert.equal(next.disabled, false);
+  fetch.mock.mockImplementationOnce(async () => Response.json({
+    ...page, nextCursor: null, items: [{ ...page.items[0], rank: 51 }],
+  }));
+  next.click();
+  await nextTick();
+  assert.equal(fetch.mock.calls[1].arguments[0], "/api/v1/leaderboards?league=vanilla&cursor=beef");
+  assert.equal(position.textContent, "Page 2");
+  assert.equal(next.disabled, true);
+  assert.equal(previous.disabled, false);
+  assert.equal(results.focused, true);
+  previous.click();
+  await nextTick();
+  assert.equal(position.textContent, "Page 1");
+  fetch.mock.mockImplementationOnce(async () => new Response("", { status: 409 }));
+  next.click();
+  await nextTick();
+  assert.equal(pager.hidden, true);
+  assert.equal(refresh.focused, true);
+  assert.match(message.textContent, /first page/);
+  refresh.click();
+  await nextTick();
+  assert.equal(fetch.mock.calls.at(-1).arguments[0], "/api/v1/leaderboards?league=vanilla");
+  assert.equal(message.textContent, "");
+});
+
+test("manual pages require an explicit refresh after a rate limit", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const { message, refresh, results } = mount(t, "replays");
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    available: false, items: [], nextCursor: null,
+  }));
+  fetch.mock.mockImplementationOnce(async () => new Response("", {
+    status: 429, headers: { "Retry-After": "10" },
+  }));
+  await import("../dist/js/portal/portal.js?replays");
+  await nextTick();
+  assert.equal(refresh.disabled, true);
+  assert.match(message.textContent, /10 seconds/);
+  t.mock.timers.tick(12000);
+  assert.equal(refresh.disabled, false);
+  assert.equal(fetch.mock.callCount(), 1);
+  refresh.click();
+  await nextTick();
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.match(results.children[0].textContent, /unavailable/);
+});
+
+test("status panel loads both summaries and preserves stale notices", async (t) => {
+  const { message, results } = mount(t, "status");
+  const updatedAt = "2026-01-01T00:00:00Z";
+  const totals = { rankedPlayers: 501, rankedMatches: 900 };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    updatedAt, stale: true, vanilla: totals, untested: totals,
+  }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({
+    status: "degraded", playersOnline: 4, activeMatches: 1, version: "0.1.0", updatedAt,
+  }));
+  await import("../dist/js/portal/portal.js?totals");
+  await nextTick();
+  assert.deepEqual(fetch.mock.calls.map((call) => call.arguments[0]), ["/api/v1/status", "/api/v1/stats"]);
+  assert.equal(message.textContent, "");
+  assert.equal(results.children[1].children[0].children[1].textContent, "Degraded");
+  assert.match(results.children[3].children[0].textContent, /Outdated/);
+});
