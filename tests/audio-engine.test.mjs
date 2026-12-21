@@ -60,6 +60,8 @@ function fakeSession() {
       this.blocks += 1;
       return new Float32Array(frames * 2);
     },
+    report_audio_underruns() {},
+    clear_audio_output() {},
   };
 }
 

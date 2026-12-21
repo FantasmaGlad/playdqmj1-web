@@ -7,6 +7,7 @@ const PRIME_FRAMES = 2048;
 interface WorkletRequest {
   type?: string;
   frames?: number;
+  underruns?: number;
 }
 
 export class DsAudioEngine {
@@ -53,6 +54,7 @@ export class DsAudioEngine {
     }
     this.running = false;
     this.onState(false);
+    this.session?.clear_audio_output();
     this.worklet?.port.postMessage({ type: "clear" });
     const ctx = this.ctx;
     if (ctx && ctx.state === "running") {
@@ -118,6 +120,10 @@ export class DsAudioEngine {
   private serve(node: AudioWorkletNode, request: WorkletRequest | undefined): void {
     if (request?.type !== "need" || !this.running || !this.session) {
       return;
+    }
+    const underruns = request.underruns;
+    if (typeof underruns === "number" && Number.isSafeInteger(underruns) && underruns >= 0) {
+      this.session.report_audio_underruns(underruns);
     }
     const frames = Math.min(4096, Math.max(256, request.frames ?? PRIME_FRAMES));
     node.port.postMessage(this.session.render_audio_block(frames));

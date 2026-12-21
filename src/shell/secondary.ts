@@ -20,7 +20,7 @@ function initSecondary(): void {
     if (!snap || typeof snap.version !== "string" || !isFramePacing(pacing)) {
       return;
     }
-    statusEl.textContent = `Connected | ${snap.display_mode} | ${snap.quality_preset} | ${snap.fps_instant.toFixed(1)} FPS`;
+    statusEl.textContent = `Connected | ${snap.display_mode} | ${snap.quality_preset} | ${snap.fps_instant === null ? "n/a" : snap.fps_instant.toFixed(1)} FPS`;
     mirrorEl.textContent = `${formatLeftColumn(snap)}\n\n${formatRightColumn(snap, pacing)}`;
   };
 }

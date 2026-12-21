@@ -41,10 +41,7 @@ function snapshot(vsyncMode) {
     display_mode: "Adaptive",
     quality_preset: "Ultra",
     vsync_mode: vsyncMode,
-    heap_mib: 0,
-    opfs_cached_assets: 0,
-    net_rtt_ms: null,
-    league: "Solo",
+    wasm_memory_bytes: 0,
     target: "wasm32",
   };
 }

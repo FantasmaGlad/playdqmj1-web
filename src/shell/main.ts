@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
       return;
     }
     const cpuStart = performance.now();
-    session.tick_frame(dtMs, lastCpuMs, 0);
+    session.tick_frame(dtMs, lastCpuMs);
     lastCpuMs = performance.now() - cpuStart;
     if (session.is_f3_visible() || currentMode === "dual_window") {
       refreshOverlay(false, nowMs);
