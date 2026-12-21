@@ -1,4 +1,3 @@
-import { initPortal } from "../portal/portal.js";
 import { DsAudioEngine } from "./audio.js";
 import { createBridge } from "./bridge.js";
 import { bindF3Shortcuts, renderF3Overlay } from "./debug-f3.js";
@@ -216,7 +215,6 @@ async function boot(): Promise<void> {
   window.addEventListener("resize", syncLayout);
   bindF3Shortcuts((combo) => actions.pressF3(combo));
   wireDomEvents(dom, actions);
-  initPortal();
 
   const wasm = await loadWasmModule();
   if (!wasm) {

@@ -69,14 +69,14 @@ body {
 
 .tabs,
 .controls,
-.stage-bar,
-.portal-bar {
+.stage-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
+.tabs > *,
 button,
 select,
 .file-btn {
@@ -95,13 +95,16 @@ select,
   justify-content: center;
 }
 
+.tabs a:hover,
 button:hover,
 select:hover,
 .file-btn:hover {
   background: var(--surface);
 }
 
-button.active {
+.tabs [aria-current],
+button.active,
+button[aria-pressed="true"].league {
   background: var(--ink);
   color: var(--bg);
 }
@@ -147,8 +150,7 @@ main {
   display: none;
 }
 
-.stage-bar,
-.portal-bar {
+.stage-bar {
   padding: 0.5rem 1rem;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -216,29 +218,6 @@ main {
   padding: 8px 12px;
   margin: 0;
   white-space: pre;
-}
-
-.portal-body {
-  padding: 1rem;
-  overflow: auto;
-}
-
-table.portal-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 1rem;
-}
-
-table.portal-table th,
-table.portal-table td {
-  text-align: left;
-  padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid var(--border);
-}
-
-table.portal-table th {
-  border-bottom: 2px solid var(--border);
-  background: var(--surface);
 }
 
 @media (prefers-reduced-motion: reduce) {

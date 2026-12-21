@@ -53,46 +53,43 @@ test("viewport geometry computes Adaptive, Classic DS, Split Screen, and Dual Wi
 });
 
 test("portal validators accept valid API payloads and reject malformed or unsafe URLs", () => {
-  const lb = validateLeaderboardPayload([
-    { rank: 1, player: "Scout", rating: 1620, wins: 12, losses: 3, league: "vanilla" },
-  ]);
+  const updatedAt = "2026-01-10T12:20:00Z";
+  const board = {
+    updatedAt, stale: false, nextCursor: null, league: "vanilla",
+    items: [{
+      rank: 1, player: "Scout", playerId: "1".repeat(32), rating: 1620,
+      wins: 12, losses: 3, draws: 0, winningTeam: [3, 7, 2],
+    }],
+  };
+  const lb = validateLeaderboardPayload(board);
   assert.ok(lb);
-  assert.equal(lb.length, 1);
-  assert.equal(lb[0]?.player, "Scout");
+  assert.equal(lb.items.length, 1);
+  assert.equal(lb.items[0]?.player, "Scout");
+  assert.equal(validateLeaderboardPayload({ ...board, league: "hacked" }), null);
 
-  assert.equal(
-    validateLeaderboardPayload([
-      { rank: 1, player: "Bad", rating: 1500, wins: 0, losses: 0, league: "hacked" },
-    ]),
-    null,
-  );
-
-  const replays = validateReplaysPayload([
-    {
+  const catalog = {
+    available: true, nextCursor: null,
+    items: [{
       id: "r1",
       league: "untested",
       players: ["Alice", "Bob"],
       turns: 14,
       downloadUrl: "/api/v1/replays/r1.dqmr",
-    },
-  ]);
+    }],
+  };
+  const replays = validateReplaysPayload(catalog);
   assert.ok(replays);
-  assert.equal(replays[0]?.downloadUrl, "/api/v1/replays/r1.dqmr");
-
+  assert.equal(replays.items[0]?.downloadUrl, "/api/v1/replays/r1.dqmr");
   assert.equal(
-    validateReplaysPayload([
-      {
-        id: "r2",
-        league: "vanilla",
-        players: ["A", "B"],
-        turns: 1,
-        downloadUrl: "javascript:alert(1)",
-      },
-    ]),
+    validateReplaysPayload({
+      ...catalog,
+      items: [{ ...catalog.items[0], id: "r2", downloadUrl: "javascript:alert(1)" }],
+    }),
     null,
   );
 
   const status = validateServerStatus({
+    updatedAt,
     status: "ok",
     playersOnline: 42,
     activeMatches: 9,

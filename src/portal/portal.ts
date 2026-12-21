@@ -1,171 +1,163 @@
+import { boardResults, replayResults, statsResults, statusResults } from "./render.js";
+import { getPage, PortalError } from "./request.js";
 import {
+  type League,
   validateLeaderboardPayload,
   validateReplaysPayload,
   validateServerStatus,
+  validateStats,
 } from "./validators.js";
 
-function renderMessage(container: HTMLElement, text: string): void {
-  container.replaceChildren();
-  const p = document.createElement("p");
-  p.textContent = text;
-  container.append(p);
-}
+const POLL_MS = 30_000;
 
-function buildTable(headers: string[], rows: string[][]): HTMLTableElement {
-  const table = document.createElement("table");
-  table.className = "portal-table";
-  const thead = document.createElement("thead");
-  const headRow = document.createElement("tr");
-  for (const label of headers) {
-    const th = document.createElement("th");
-    th.textContent = label;
-    headRow.append(th);
-  }
-  thead.append(headRow);
-  const tbody = document.createElement("tbody");
-  for (const cells of rows) {
-    const tr = document.createElement("tr");
-    for (const cell of cells) {
-      const td = document.createElement("td");
-      td.textContent = cell;
-      tr.append(td);
-    }
-    tbody.append(tr);
-  }
-  table.append(thead, tbody);
-  return table;
-}
+class Portal {
+  private readonly page = document.body.dataset["page"];
+  private readonly results = document.getElementById("results")!;
+  private readonly message = document.getElementById("message")!;
+  private readonly refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
+  private readonly leagues = document.querySelectorAll<HTMLButtonElement>("[data-league]");
+  private readonly next = document.querySelector<HTMLButtonElement>("#next");
+  private readonly previous = document.querySelector<HTMLButtonElement>("#previous");
+  private league: League = "vanilla";
+  private cursors: string[] = [];
+  private continuation: string | null = null;
+  private active: AbortController | undefined;
+  private timer: number | undefined;
+  private retryAt = 0;
+  private pending = true;
 
-async function fetchJson(url: string): Promise<unknown> {
-  const res = await fetch(url, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-  return res.json();
-}
-
-async function loadLeaderboard(container: HTMLElement, league: "vanilla" | "untested"): Promise<void> {
-  renderMessage(container, `Loading ${league} leaderboard...`);
-  try {
-    const raw = await fetchJson(`/api/v1/leaderboards?league=${league}`);
-    const entries = validateLeaderboardPayload(raw);
-    if (!entries) {
-      renderMessage(container, "Invalid leaderboard response from server.");
-      return;
-    }
-    if (entries.length === 0) {
-      renderMessage(container, "No ranked matches recorded yet.");
-      return;
-    }
-    const rows = entries.map((e) => [
-      String(e.rank),
-      e.player,
-      String(e.rating),
-      `${e.wins}-${e.losses}`,
-      e.league,
-    ]);
-    container.replaceChildren(buildTable(["Rank", "Player", "Rating", "W-L", "League"], rows));
-  } catch {
-    renderMessage(container, "Leaderboard service unavailable.");
-  }
-}
-
-async function loadReplays(container: HTMLElement): Promise<void> {
-  renderMessage(container, "Loading replays...");
-  try {
-    const raw = await fetchJson("/api/v1/replays");
-    const items = validateReplaysPayload(raw);
-    if (!items) {
-      renderMessage(container, "Invalid replay list from server.");
-      return;
-    }
-    if (items.length === 0) {
-      renderMessage(container, "No replays available yet.");
-      return;
-    }
-    const rows = items.map((r) => [
-      r.id,
-      r.league,
-      `${r.players[0]} vs ${r.players[1]}`,
-      String(r.turns),
-      r.downloadUrl,
-    ]);
-    container.replaceChildren(buildTable(["ID", "League", "Match", "Turns", "Path"], rows));
-  } catch {
-    renderMessage(container, "Replay service unavailable.");
-  }
-}
-
-async function loadStatus(container: HTMLElement): Promise<void> {
-  renderMessage(container, "Checking server status...");
-  try {
-    const raw = await fetchJson("/api/v1/status");
-    const status = validateServerStatus(raw);
-    if (!status) {
-      renderMessage(container, "Invalid status response from server.");
-      return;
-    }
-    const rows = [
-      ["State", status.status],
-      ["Players Online", String(status.playersOnline)],
-      ["Active Matches", String(status.activeMatches)],
-      ["Server Version", status.version],
-    ];
-    container.replaceChildren(buildTable(["Metric", "Value"], rows));
-  } catch {
-    renderMessage(container, "Server status endpoint unavailable.");
-  }
-}
-
-export function initPortal(): void {
-  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
-  const views = new Map<string, HTMLElement>();
-  for (const name of ["play", "leaderboards", "replays", "status"]) {
-    const el = document.getElementById(`view-${name}`);
-    if (el) {
-      views.set(name, el);
-    }
-  }
-  const lbBody = document.getElementById("leaderboards-body");
-  const replaysBody = document.getElementById("replays-body");
-  const statusBody = document.getElementById("status-body");
-  let activeLeague: "vanilla" | "untested" = "vanilla";
-
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => {
-      const target = tab.dataset["tab"] ?? "play";
-      for (const btn of tabs) {
-        btn.classList.toggle("active", btn === tab);
-      }
-      for (const [key, view] of views) {
-        const show = key === target;
-        view.hidden = !show;
-        view.classList.toggle("active", show);
-      }
-      if (target === "leaderboards" && lbBody) {
-        void loadLeaderboard(lbBody, activeLeague);
-      } else if (target === "replays" && replaysBody) {
-        void loadReplays(replaysBody);
-      } else if (target === "status" && statusBody) {
-        void loadStatus(statusBody);
+  start(): void {
+    this.refresh.addEventListener("click", () => this.restart(this.league));
+    this.leagues.forEach((button) => button.addEventListener("click", () => {
+      this.restart(button.dataset["league"] === "untested" ? "untested" : "vanilla");
+    }));
+    this.next?.addEventListener("click", () => {
+      if (this.continuation) {
+        this.cursors.push(this.continuation);
+        void this.load(true);
       }
     });
+    this.previous?.addEventListener("click", () => {
+      this.cursors.pop();
+      void this.load(true);
+    });
+    document.addEventListener("visibilitychange", () => this.visibilityChanged());
+    this.visibilityChanged();
   }
 
-  const leagueButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".league-btn"));
-  for (const btn of leagueButtons) {
-    btn.addEventListener("click", () => {
-      const league = btn.dataset["league"] === "untested" ? "untested" : "vanilla";
-      activeLeague = league;
-      for (const other of leagueButtons) {
-        other.classList.toggle("active", other === btn);
-      }
-      if (lbBody) {
-        void loadLeaderboard(lbBody, activeLeague);
-      }
+  private restart(league: League): void {
+    this.league = league;
+    this.leagues.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset["league"] === league));
     });
+    this.cursors = [];
+    void this.load(false);
+  }
+
+  private visibilityChanged(): void {
+    if (document.hidden) {
+      window.clearTimeout(this.timer);
+      this.active?.abort();
+    } else if (this.retryAt) {
+      this.scheduleRetry();
+    } else if (this.pending || this.page === "status") {
+      void this.load(false);
+    }
+  }
+
+  private showPager(next: string | null): void {
+    this.continuation = next;
+    if (!this.previous || !this.next) return;
+    const index = this.cursors.length;
+    document.getElementById("pager")!.hidden = !index && !next;
+    this.previous.disabled = !index;
+    this.next.disabled = !next;
+    document.getElementById("position")!.textContent = `Page ${index + 1}`;
+  }
+
+  private async fetchResults(signal: AbortSignal): Promise<void> {
+    const cursor = this.cursors.at(-1);
+    if (this.page === "status") {
+      const status = await getPage("/api/v1/status", validateServerStatus, signal);
+      signal.throwIfAborted();
+      this.results.replaceChildren(...statusResults(status));
+      const stats = await getPage("/api/v1/stats", validateStats, signal);
+      signal.throwIfAborted();
+      this.results.append(...statsResults(stats));
+    } else if (this.page === "leaderboards") {
+      const query = new URLSearchParams({ league: this.league });
+      if (cursor) query.set("cursor", cursor);
+      const board = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal);
+      signal.throwIfAborted();
+      if (board.league !== this.league || (board.items[0]?.rank ?? 1) !== this.cursors.length * 50 + 1) {
+        throw new PortalError("The results do not match the requested league or page.");
+      }
+      this.results.replaceChildren(...boardResults(board));
+      this.showPager(board.nextCursor);
+    } else if (this.page === "replays") {
+      const query = cursor ? `?cursor=${cursor}` : "";
+      const catalog = await getPage(`/api/v1/replays${query}`, validateReplaysPayload, signal);
+      signal.throwIfAborted();
+      this.results.replaceChildren(...replayResults(catalog));
+      this.showPager(catalog.nextCursor);
+    }
+  }
+
+  private scheduleRetry(): void {
+    const remaining = this.retryAt - Date.now();
+    this.refresh.disabled = remaining > 0;
+    this.leagues.forEach((button) => { button.disabled = remaining > 0; });
+    if (remaining > 0) {
+      this.timer = window.setTimeout(() => this.scheduleRetry(), Math.min(remaining, POLL_MS));
+      return;
+    }
+    this.retryAt = 0;
+    if (this.page === "status") void this.load(false);
+    else this.message.textContent = "You can refresh the results now.";
+  }
+
+  private async load(focus: boolean): Promise<void> {
+    window.clearTimeout(this.timer);
+    if (document.hidden) return;
+    if (Date.now() < this.retryAt) {
+      this.scheduleRetry();
+      return;
+    }
+    this.active?.abort();
+    this.active = new AbortController();
+    const { signal } = this.active;
+    this.pending = true;
+    this.message.removeAttribute("data-error");
+    this.message.textContent = "Loading results…";
+    this.results.setAttribute("aria-busy", "true");
+    if (this.page !== "status") {
+      this.results.replaceChildren();
+      document.getElementById("pager")!.hidden = true;
+    }
+    try {
+      await this.fetchResults(signal);
+      if (signal.aborted) return;
+      this.message.textContent = "";
+      if (focus) this.results.focus();
+    } catch (error) {
+      if (signal.aborted) return;
+      this.message.setAttribute("data-error", "");
+      this.message.textContent = error instanceof PortalError ? error.message
+        : "The server could not be reached. Select Refresh to try again.";
+      if (error instanceof PortalError && error.waitMs) this.retryAt = Date.now() + error.waitMs;
+      if (focus) this.refresh.focus();
+    } finally {
+      if (!signal.aborted) this.complete();
+    }
+  }
+
+  private complete(): void {
+    this.active = undefined;
+    this.pending = false;
+    this.results.setAttribute("aria-busy", "false");
+    if (this.retryAt) this.scheduleRetry();
+    else if (this.page === "status") this.timer = window.setTimeout(() => void this.load(false), POLL_MS);
   }
 }
+
+new Portal().start();

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Server status</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/portal.css" />
+  </head>
+  <body data-page="status">
+    <a class="skip-link" href="#results">Skip to results</a>
+    <header class="topbar">
+      <nav class="tabs" aria-label="Views">
+        <a href="/">Viewport</a>
+        <a href="/leaderboards">Leaderboards</a>
+        <a href="/replays">Replays</a>
+        <a href="/status" aria-current="page">Status</a>
+      </nav>
+    </header>
+    <main>
+      <div class="heading">
+        <h1>Server status</h1>
+        <button id="refresh">Refresh</button>
+      </div>
+      <p>Updates every 30 seconds while this tab is visible.</p>
+      <noscript>Enable JavaScript to load the current results.</noscript>
+      <p id="message" role="status"></p>
+      <section id="results" tabindex="-1" aria-label="Server status"></section>
+    </main>
+    <script type="module" src="/js/portal/portal.js"></script>
+  </body>
+</html>
