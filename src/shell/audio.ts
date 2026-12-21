@@ -3,6 +3,8 @@ import { describe } from "./rom-protocol.js";
 
 export interface AudioMessage {
   tag(): number;
+  rom_start(): number;
+  rom_end(): number;
   take_payload(): Uint8Array;
   free(): void;
 }
@@ -20,6 +22,7 @@ export class AudioOutput {
     private readonly module: WebAssembly.Module,
     private readonly workletUrl: string,
     private readonly sink: AudioSink,
+    private readonly rom: () => Uint8Array | null,
     private readonly report: (message: string) => void,
   ) {}
 
@@ -38,11 +41,24 @@ export class AudioOutput {
     const port = this.node?.port;
     if (!port) return;
     for (let message = this.sink.next_audio_command(); message; message = this.sink.next_audio_command()) {
-      const command: SynthCommand = { tag: message.tag(), payload: message.take_payload() };
+      const tag = message.tag();
+      const payload = this.payload(message);
       message.free();
-      const { buffer } = command.payload;
-      port.postMessage(command, buffer instanceof ArrayBuffer ? [buffer] : []);
+      if (!payload) continue;
+      const command: SynthCommand = { tag, payload };
+      port.postMessage(command, payload.buffer instanceof ArrayBuffer ? [payload.buffer] : []);
     }
+  }
+
+  private payload(message: AudioMessage): Uint8Array | null {
+    const end = message.rom_end();
+    if (end === 0) return message.take_payload();
+    const rom = this.rom();
+    if (!rom || end > rom.length) {
+      this.report("Sound archive outside the loaded ROM");
+      return null;
+    }
+    return rom.slice(message.rom_start(), end);
   }
 
   private async build(context: AudioContext): Promise<void> {

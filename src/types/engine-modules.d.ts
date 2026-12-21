@@ -2,6 +2,8 @@ declare module "playdqmj1-wasm" {
   export class AudioMessage {
     free(): void;
     tag(): number;
+    rom_start(): number;
+    rom_end(): number;
     take_payload(): Uint8Array;
   }
   export class PlayDqmj1Session {
