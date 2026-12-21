@@ -1,3 +1,5 @@
+@import "./base.css";
+
 body,
 main {
   height: auto;
@@ -176,4 +178,12 @@ dd {
   #pager {
     gap: 0.375rem;
   }
+}
+
+#message {
+  min-height: 1.5em;
+}
+
+#results[aria-busy="true"] {
+  opacity: 0.6;
 }

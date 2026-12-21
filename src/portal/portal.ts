@@ -25,6 +25,7 @@ class Portal {
   private timer: number | undefined;
   private retryAt = 0;
   private pending = true;
+  private rendered = "";
 
   start(): void {
     this.refresh.addEventListener("click", () => this.restart(this.league));
@@ -75,15 +76,29 @@ class Portal {
     document.getElementById("position")!.textContent = `Page ${index + 1}`;
   }
 
+  private show(data: unknown, nodes: () => HTMLElement[]): void {
+    const key = JSON.stringify(data);
+    if (key === this.rendered) return;
+    this.rendered = key;
+    this.results.replaceChildren(...nodes());
+  }
+
+  private discard(): void {
+    this.rendered = "";
+    this.results.replaceChildren();
+    const pager = document.getElementById("pager");
+    if (pager) pager.hidden = true;
+  }
+
   private async fetchResults(signal: AbortSignal): Promise<void> {
     const cursor = this.cursors.at(-1);
     if (this.page === "status") {
-      const status = await getPage("/api/v1/status", validateServerStatus, signal);
+      const [status, stats] = await Promise.all([
+        getPage("/api/v1/status", validateServerStatus, signal),
+        getPage("/api/v1/stats", validateStats, signal),
+      ]);
       signal.throwIfAborted();
-      this.results.replaceChildren(...statusResults(status));
-      const stats = await getPage("/api/v1/stats", validateStats, signal);
-      signal.throwIfAborted();
-      this.results.append(...statsResults(stats));
+      this.show([status, stats], () => [...statusResults(status), ...statsResults(stats)]);
     } else if (this.page === "leaderboards") {
       const query = new URLSearchParams({ league: this.league });
       if (cursor) query.set("cursor", cursor);
@@ -92,13 +107,13 @@ class Portal {
       if (board.league !== this.league || (board.items[0]?.rank ?? 1) !== this.cursors.length * 50 + 1) {
         throw new PortalError("The results do not match the requested league or page.");
       }
-      this.results.replaceChildren(...boardResults(board));
+      this.show(board, () => boardResults(board));
       this.showPager(board.nextCursor);
     } else if (this.page === "replays") {
       const query = cursor ? `?cursor=${cursor}` : "";
       const catalog = await getPage(`/api/v1/replays${query}`, validateReplaysPayload, signal);
       signal.throwIfAborted();
-      this.results.replaceChildren(...replayResults(catalog));
+      this.show(catalog, () => replayResults(catalog));
       this.showPager(catalog.nextCursor);
     }
   }
@@ -128,12 +143,8 @@ class Portal {
     const { signal } = this.active;
     this.pending = true;
     this.message.removeAttribute("data-error");
-    this.message.textContent = "Loading results…";
+    if (!this.rendered) this.message.textContent = "Loading results…";
     this.results.setAttribute("aria-busy", "true");
-    if (this.page !== "status") {
-      this.results.replaceChildren();
-      document.getElementById("pager")!.hidden = true;
-    }
     try {
       await this.fetchResults(signal);
       if (signal.aborted) return;
@@ -141,6 +152,7 @@ class Portal {
       if (focus) this.results.focus();
     } catch (error) {
       if (signal.aborted) return;
+      this.discard();
       this.message.setAttribute("data-error", "");
       this.message.textContent = error instanceof PortalError ? error.message
         : "The server could not be reached. Select Refresh to try again.";

@@ -1,0 +1,99 @@
+import { describe } from "./rom-protocol.js";
+import { CanvasSizer } from "./surface.js";
+
+export interface SecondarySurface {
+  attach_secondary_canvas(canvas: HTMLCanvasElement): boolean;
+  detach_secondary_canvas(): void;
+  resize_secondary(width: number, height: number): void;
+}
+
+export interface DualWindowEvents {
+  attached(view: Window): void;
+  closed(): void;
+  report(message: string): void;
+}
+
+const POPUP_NAME = "playdqmj1-bottom-screen";
+const POPUP_URL = "/secondary.html";
+const POPUP_FEATURES = "popup,width=512,height=384";
+const CANVAS_ID = "bottom-screen";
+
+export class DualWindow {
+  private popup: (Window & typeof globalThis) | null = null;
+  private sizer: CanvasSizer | null = null;
+
+  constructor(
+    private readonly surface: SecondarySurface,
+    private readonly opener: Window,
+    private readonly events: DualWindowEvents,
+  ) {}
+
+  get isOpen(): boolean {
+    return this.popup !== null;
+  }
+
+  open(): boolean {
+    if (this.popup && !this.popup.closed) {
+      this.popup.focus();
+      return true;
+    }
+    const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;
+    if (!popup) {
+      this.events.report("Dual Window needs pop-ups to be allowed for this site");
+      return false;
+    }
+    this.popup = popup;
+    return true;
+  }
+
+  close(): void {
+    const popup = this.popup;
+    this.release();
+    popup?.close();
+  }
+
+  frame(): void {
+    const popup = this.popup;
+    if (!popup) return;
+    if (popup.closed) {
+      this.release();
+      this.events.closed();
+      return;
+    }
+    if (!this.sizer) this.attach(popup);
+    const size = this.sizer?.take();
+    if (size) this.surface.resize_secondary(size.width, size.height);
+  }
+
+  private attach(popup: Window & typeof globalThis): void {
+    if (popup.location.pathname !== POPUP_URL || popup.document.readyState !== "complete") return;
+    const canvas = popup.document.getElementById(CANVAS_ID);
+    if (!(canvas instanceof popup.HTMLCanvasElement)) {
+      this.fail("Dual Window page has no bottom screen canvas");
+      return;
+    }
+    const sizer = new CanvasSizer(canvas, popup);
+    sizer.take();
+    try {
+      this.surface.attach_secondary_canvas(canvas);
+      this.sizer = sizer;
+      this.events.attached(popup);
+    } catch (error) {
+      sizer.disconnect();
+      this.fail(`Dual Window surface failed: ${describe(error)}`);
+    }
+  }
+
+  private fail(message: string): void {
+    this.events.report(message);
+    this.close();
+    this.events.closed();
+  }
+
+  private release(): void {
+    this.sizer?.disconnect();
+    this.sizer = null;
+    this.popup = null;
+    this.surface.detach_secondary_canvas();
+  }
+}

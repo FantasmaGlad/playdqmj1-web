@@ -1,140 +1,181 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
-import {
-  validateLeaderboardPayload,
-  validateReplaysPayload,
-  validateServerStatus,
-} from "../dist/js/portal/validators.js";
-import { createBridge } from "../dist/js/shell/bridge.js";
-import { parseHeadersFile, validateSecurityHeaders } from "../dist/js/shell/headers.js";
-import { FrameScheduler } from "../dist/js/shell/loop.js";
-import { computeCanvasSpec } from "../dist/js/shell/viewport.js";
+import { isSynthCommand } from "../build/js/shell/audio-protocol.js";
+import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
+import { isEngineKey } from "../build/js/shell/keyboard.js";
+import { RomClient, RomError } from "../build/js/shell/rom-client.js";
+import { checkRomSize, isRomRequest, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
+import { surfaceSize } from "../build/js/shell/surface.js";
+import { decodeUtf8 } from "../build/js/shell/text-shim.js";
 
-test("public _headers satisfies COOP, COEP, CORP, and CSP invariants", () => {
-  const raw = readFileSync("public/_headers", "utf8");
-  const parsed = parseHeadersFile(raw);
-  const audit = validateSecurityHeaders(parsed);
-  assert.equal(audit.ok, true);
-  assert.deepEqual(audit.missing, []);
-  assert.deepEqual(audit.invalid, []);
+const schema = {
+  $defs: {
+    mode: { type: "string", enum: ["adaptive", "classic_ds"] },
+    item: {
+      type: "object",
+      properties: {
+        mode: { $ref: "#/$defs/mode" },
+        prefix: { type: "string", pattern: "^([0-9a-f]{8}|pending)?$" },
+        count: { type: ["integer", "null"], minimum: 0 },
+        ratio: { type: "number" },
+        target: { type: ["array", "null"], items: { type: "number" }, minItems: 3, maxItems: 3 },
+      },
+      required: ["mode", "count"],
+      additionalProperties: false,
+    },
+    event: {
+      oneOf: [
+        { type: "object", properties: { event: { enum: ["a"] } }, required: ["event"], additionalProperties: false },
+        { type: "object", properties: { event: { enum: ["b"] }, item: { $ref: "#/$defs/item" } }, required: ["event", "item"], additionalProperties: false },
+      ],
+    },
+  },
+};
+
+test("the validator accepts documents that follow the schema", () => {
+  const validator = new ContractValidator(schema);
+  const item = { mode: "adaptive", prefix: "9c6295eb", count: null, ratio: 2, target: [0, 1.5, -2] };
+  validator.validate("item", item);
+  validator.validate("event", { event: "a" });
+  validator.validate("event", { event: "b", item });
+  assert.deepEqual(validator.parse("item", JSON.stringify(item)), item);
 });
 
-test("security header audit rejects missing or weakened isolation headers", () => {
-  const bad = validateSecurityHeaders({
-    "cross-origin-opener-policy": "unsafe-none",
-    "cross-origin-embedder-policy": "require-corp",
+test("the validator names the definition and path of each violation", () => {
+  const validator = new ContractValidator(schema);
+  const base = { mode: "adaptive", count: 1 };
+  const invalid = [
+    [{ ...base, mode: "dual" }, /item\.mode: value "dual" not in enum/],
+    [{ ...base, count: -1 }, /item\.count: below 0/],
+    [{ ...base, count: 1.5 }, /item\.count: expected integer\|null, got number/],
+    [{ ...base, prefix: "PENDING" }, /item\.prefix: does not match/],
+    [{ ...base, target: [1, 2] }, /item\.target: fewer than 3 items/],
+    [{ ...base, target: [1, 2, "3"] }, /item\.target\[2\]: expected number/],
+    [{ mode: "adaptive" }, /item: missing count/],
+    [{ ...base, extra: true }, /item: unexpected extra/],
+    [[base], /item: expected object, got array/],
+  ];
+  for (const [value, message] of invalid) {
+    assert.throws(() => validator.validate("item", value), (error) => error instanceof ContractError && message.test(error.message));
+  }
+  assert.throws(() => validator.validate("event", { event: "c" }), /matches 0 oneOf branches/);
+  assert.throws(() => validator.validate("missing", {}), /unknown definition/);
+  assert.throws(() => validator.parse("item", "{"), /item: invalid JSON/);
+});
+
+test("the client contract schema validates engine documents when the module is available", (t) => {
+  const dir = process.env.PLAYDQMJ1_WASM_DIR;
+  const file = dir ? join(dir, "contract-v0.schema.json") : "";
+  if (!file || !existsSync(file)) {
+    t.skip("PLAYDQMJ1_WASM_DIR is not set");
+    return;
+  }
+  const validator = new ContractValidator(JSON.parse(readFileSync(file, "utf8")));
+  validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic", vsync_mode: "unlocked" });
+  validator.validate("ui_event", { event: "setting_changed", setting: "display_mode", value: "dual_window" });
+  validator.validate("rom_summary", { region: "eur", game_code: "AJRP", files: 3845, sequences: 120 });
+  assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing vsync_mode/);
+});
+
+test("the worklet text decoder follows UTF-8 and replaces malformed sequences", () => {
+  const encoder = new TextEncoder();
+  for (const text of ["panic at src/lib.rs", "Éé", "日本", "\u{1F3AE}"]) {
+    assert.equal(decodeUtf8(encoder.encode(text)), text);
+  }
+  assert.equal(decodeUtf8(new Uint8Array([0xc0, 0x80])), "\uFFFD\uFFFD");
+  assert.equal(decodeUtf8(new Uint8Array([0xed, 0xa0, 0x80])), "\uFFFD\uFFFD\uFFFD");
+  assert.equal(decodeUtf8(new Uint8Array([0xe6, 0x97])), "\uFFFD\uFFFD");
+  assert.equal(decodeUtf8(new Uint8Array([0xf4, 0x90, 0x80, 0x80])), "\uFFFD\uFFFD\uFFFD\uFFFD");
+});
+
+test("surfaces use device pixels when the browser reports them", () => {
+  assert.deepEqual(surfaceSize({ inlineSize: 1261, blockSize: 804 }, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
+  assert.deepEqual(surfaceSize(undefined, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
+  assert.deepEqual(surfaceSize(undefined, { inlineSize: 0, blockSize: 0 }, 2), { width: 1, height: 1, dpr: 2 });
+  assert.equal(surfaceSize(undefined, undefined, 1), null);
+});
+
+test("only engine keys are forwarded", () => {
+  for (const code of ["Escape", "F3", "Enter", "ArrowUp", "ArrowRight", "KeyC", "KeyP"]) assert.equal(isEngineKey(code), true);
+  for (const code of ["F5", "Tab", "Digit1", "Space", "ShiftLeft", "KeyCC", "arrowup"]) assert.equal(isEngineKey(code), false);
+});
+
+test("audio messages carry a byte tag and a byte payload", () => {
+  assert.equal(isSynthCommand({ tag: 1, payload: new Uint8Array(4) }), true);
+  for (const value of [null, {}, { tag: 256, payload: new Uint8Array() }, { tag: 1.5, payload: new Uint8Array() }, { tag: 1, payload: [1] }]) {
+    assert.equal(isSynthCommand(value), false);
+  }
+});
+
+test("ROM sizes are bounded", () => {
+  checkRomSize(134_217_728);
+  for (const size of [0, -1, 1.5, MAX_ROM_BYTES + 1, Number.NaN]) {
+    assert.throws(() => checkRomSize(size), (error) => error instanceof RomFault && error.stage === "read");
+  }
+});
+
+test("the ROM worker accepts only well-formed requests", () => {
+  assert.equal(isRomRequest({ id: 1, kind: "open_file", file: new Blob([]) }), true);
+  assert.equal(isRomRequest({ id: 2, kind: "open_cached" }), true);
+  assert.equal(isRomRequest({ id: 3, kind: "clear" }), true);
+  for (const value of [null, 7, {}, { id: 0, kind: "clear" }, { id: 1.5, kind: "clear" },
+    { id: 1, kind: "open_file" }, { id: 1, kind: "open_file", file: "rom.nds" }, { id: 1, kind: "delete" }]) {
+    assert.equal(isRomRequest(value), false);
+  }
+});
+
+class FakePort {
+  constructor(answer) {
+    this.answer = answer;
+    this.listeners = { message: [], error: [], messageerror: [] };
+    this.sent = [];
+  }
+  addEventListener(type, listener) {
+    this.listeners[type].push(listener);
+  }
+  postMessage(message) {
+    this.sent.push(message);
+    const reply = this.answer(message);
+    if (reply) queueMicrotask(() => this.emit("message", { data: reply }));
+  }
+  emit(type, event) {
+    for (const listener of this.listeners[type]) listener(event);
+  }
+}
+
+test("the ROM client maps worker replies and propagates failures with their stage", async () => {
+  const bytes = new Uint8Array([1, 2, 3]).buffer;
+  const port = new FakePort((message) => {
+    if (message.kind === "open_cached") return { id: message.id, kind: "empty" };
+    if (message.kind === "clear") return { id: message.id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
+    return { id: message.id, kind: "rom", bytes, sha256: "ab", source: "file", storageError: "QuotaExceededError: full" };
   });
-  assert.equal(bad.ok, false);
-  assert.ok(bad.missing.includes("content-security-policy"));
-  assert.ok(bad.invalid.some((msg) => msg.includes("cross-origin-opener-policy")));
+  const client = new RomClient(port);
+  assert.equal(await client.openCached(), null);
+  const rom = await client.openFile(new Blob([new Uint8Array(3)]));
+  assert.deepEqual([...rom.bytes], [1, 2, 3]);
+  assert.equal(rom.storageError, "QuotaExceededError: full");
+  await assert.rejects(client.clear(), (error) => error instanceof RomError && error.stage === "storage" && /denied/.test(error.message));
+  assert.deepEqual(port.sent.map((m) => m.id), [1, 2, 3]);
 });
 
-test("viewport geometry computes Adaptive, Classic DS, Split Screen, and Dual Window", () => {
-  const adaptive = computeCanvasSpec("adaptive", 1920, 1080);
-  assert.equal(adaptive.primaryWidth, 1920);
-  assert.equal(adaptive.primaryHeight, 1080);
-  assert.equal(adaptive.showSecondary, false);
-
-  const classic = computeCanvasSpec("classic_ds", 1920, 1080);
-  assert.equal(classic.primaryWidth, 256);
-  assert.equal(classic.primaryHeight, 192);
-  assert.equal(classic.showSecondary, true);
-
-  const split = computeCanvasSpec("split_screen", 1280, 720);
-  assert.equal(split.primaryWidth, 640);
-  assert.equal(split.primaryHeight, 720);
-  assert.equal(split.showSecondary, true);
-
-  const dual = computeCanvasSpec("dual_window", 1280, 720);
-  assert.equal(dual.primaryWidth, 1280);
-  assert.equal(dual.showSecondary, false);
+test("a crashed ROM worker rejects every pending request", async () => {
+  const port = new FakePort(() => null);
+  const client = new RomClient(port);
+  const pending = [client.openCached(), client.clear()];
+  port.emit("error", Object.assign(new Event("error"), { message: "SyntaxError: bad module" }));
+  for (const request of pending) {
+    await assert.rejects(request, (error) => error instanceof RomError && error.stage === "worker" && /bad module/.test(error.message));
+  }
 });
 
-test("portal validators accept valid API payloads and reject malformed or unsafe URLs", () => {
-  const updatedAt = "2026-01-10T12:20:00Z";
-  const board = {
-    updatedAt, stale: false, nextCursor: null, league: "vanilla",
-    items: [{
-      rank: 1, player: "Scout", playerId: "1".repeat(32), rating: 1620,
-      wins: 12, losses: 3, draws: 0, winningTeam: [3, 7, 2],
-    }],
-  };
-  const lb = validateLeaderboardPayload(board);
-  assert.ok(lb);
-  assert.equal(lb.items.length, 1);
-  assert.equal(lb.items[0]?.player, "Scout");
-  assert.equal(validateLeaderboardPayload({ ...board, league: "hacked" }), null);
-
-  const catalog = {
-    available: true, nextCursor: null,
-    items: [{
-      id: "r1",
-      league: "untested",
-      players: ["Alice", "Bob"],
-      turns: 14,
-      downloadUrl: "/api/v1/replays/r1.dqmr",
-    }],
-  };
-  const replays = validateReplaysPayload(catalog);
-  assert.ok(replays);
-  assert.equal(replays.items[0]?.downloadUrl, "/api/v1/replays/r1.dqmr");
-  assert.equal(
-    validateReplaysPayload({
-      ...catalog,
-      items: [{ ...catalog.items[0], id: "r2", downloadUrl: "javascript:alert(1)" }],
-    }),
-    null,
-  );
-
-  const status = validateServerStatus({
-    updatedAt,
-    status: "ok",
-    playersOnline: 42,
-    activeMatches: 9,
-    version: "0.1.0+abc1234",
-  });
-  assert.ok(status);
-  assert.equal(status.playersOnline, 42);
-  assert.equal(validateServerStatus({ status: 123 }), null);
-});
-
-test("bridge contract handles unloaded session and settings safely", () => {
-  const applied = [];
-  const bridge = createBridge({
-    getSession: () => null,
-    onLoadRom: async () => "{}",
-    onSelectModel: () => "{}",
-    onSelectSequence: () => false,
-    onDisplayMode: () => true,
-    onQuality: () => true,
-    onVsync: () => true,
-    onFramePacing: (mode) => applied.push(mode),
-    onPressF3: () => null,
-    gpu: { webgpu: true, webgl2: true, preferred: "webgpu" },
-  });
-  assert.equal(bridge.getSnapshot(), null);
-  assert.deepEqual(bridge.listModels(), []);
-  assert.equal(bridge.setQuality("ultra"), true);
-  assert.equal(bridge.setVsyncUnlocked(true), true);
-  assert.equal(bridge.setFramePacing("ds30"), true);
-  assert.equal(bridge.setFramePacing("60"), false);
-  assert.deepEqual(applied, ["ds30"]);
-  assert.ok(bridge.version.startsWith("0.1.0+"));
-});
-
-test("frame scheduler tracks 30 FPS DS cap without MessageChannel busy spin", () => {
-  const loopSrc = readFileSync("src/shell/loop.ts", "utf8");
-  assert.equal(loopSrc.includes("MessageChannel"), false);
-  const scheduler = new FrameScheduler(() => undefined);
-  assert.equal(scheduler.isCap30Fps(), false);
-  scheduler.setCap30Fps(true);
-  assert.equal(scheduler.isCap30Fps(), true);
-});
-
-test("styles enforce hidden attribute precedence over flex overlays", () => {
-  const css = readFileSync("public/styles.css", "utf8");
-  assert.ok(css.includes("[hidden]"));
-  assert.ok(css.includes("display: none !important;"));
+test("pages load hashed bundles only and the game page names the project", () => {
+  const home = readFileSync("public/index.html", "utf8");
+  assert.match(home, /<title>PlayDQMJ1<\/title>/);
+  assert.match(home, /src="\/assets\/shell\.js"/);
+  assert.match(readFileSync("public/secondary.html", "utf8"), /id="bottom-screen"/);
+  assert.doesNotMatch(home, /<select|f3-overlay|gpu-canvas-secondary/);
 });

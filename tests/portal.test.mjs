@@ -6,7 +6,7 @@ import {
   validateReplaysPayload,
   validateServerStatus,
   validateStats,
-} from "../dist/js/portal/validators.js";
+} from "../build/js/portal/validators.js";
 
 const updatedAt = "2026-01-10T12:20:00Z";
 const player = {

@@ -33,17 +33,14 @@ for (const file of tsFiles) {
   }
 }
 
-const html = readFileSync("public/index.html", "utf8");
-if (/https?:\/\//i.test(html)) {
-  errors.push("public/index.html: external URLs are forbidden");
-}
-if (/playdqmj1/i.test(html)) {
-  errors.push("public/index.html: branding title must not appear in dev UI");
-}
-
-const manifest = readFileSync("public/manifest.webmanifest", "utf8");
-if (/playdqmj1/i.test(manifest)) {
-  errors.push("public/manifest.webmanifest: branding title must not appear in dev UI");
+for (const page of ["index.html", "secondary.html", "leaderboards/index.html", "replays/index.html", "status/index.html"]) {
+  const html = readFileSync(join("public", page), "utf8");
+  if (/https?:\/\//i.test(html)) {
+    errors.push(`public/${page}: external URLs are forbidden`);
+  }
+  if (/src="\/js\/|href="\/[a-z-]+\.css"/.test(html)) {
+    errors.push(`public/${page}: scripts and styles must come from the hashed /assets/ bundle`);
+  }
 }
 
 const headersText = readFileSync("public/_headers", "utf8");

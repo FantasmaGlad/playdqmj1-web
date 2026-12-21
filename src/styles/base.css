@@ -67,9 +67,7 @@ body {
   border-bottom: 2px solid var(--border);
 }
 
-.tabs,
-.controls,
-.stage-bar {
+.tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -78,7 +76,6 @@ body {
 
 .tabs > *,
 button,
-select,
 .file-btn {
   min-height: 44px;
   min-width: 44px;
@@ -97,7 +94,6 @@ select,
 
 .tabs a:hover,
 button:hover,
-select:hover,
 .file-btn:hover {
   background: var(--surface);
 }
@@ -109,8 +105,7 @@ button[aria-pressed="true"].league {
   color: var(--bg);
 }
 
-button:disabled,
-select:disabled {
+button:disabled {
   border-style: dashed;
   color: var(--muted);
   cursor: not-allowed;
@@ -126,98 +121,6 @@ select:disabled {
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-
-main {
-  min-height: calc(100% - 64px);
-  height: calc(100% - 64px);
-  display: flex;
-  flex-direction: column;
-}
-
-.secondary-main {
-  height: 100%;
-}
-
-.view {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.view[hidden] {
-  display: none;
-}
-
-.stage-bar {
-  padding: 0.5rem 1rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.95rem;
-  color: var(--ink);
-}
-
-.stage {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.stage.mode-adaptive canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.stage.mode-classic {
-  flex-direction: column;
-  gap: 8px;
-}
-
-.stage.mode-classic canvas {
-  width: 512px;
-  height: 384px;
-  image-rendering: pixelated;
-  border: 2px solid var(--border);
-}
-
-.stage.mode-split {
-  flex-direction: row;
-  gap: 4px;
-}
-
-.stage.mode-split canvas {
-  width: 50%;
-  height: 100%;
-  border-right: 1px solid var(--border);
-}
-
-.f3-overlay {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.f3-column {
-  background: rgba(255, 255, 255, 0.94);
-  color: var(--ink);
-  border: 2px solid var(--border);
-  padding: 8px 12px;
-  margin: 0;
-  white-space: pre;
 }
 
 @media (prefers-reduced-motion: reduce) {
