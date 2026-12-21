@@ -1,3 +1,4 @@
+import { type FramePacingName, pacingButtonLabel } from "./pacing.js";
 import type { DisplayModeName, QualityPresetName } from "./types.js";
 
 export interface ShellDom {
@@ -23,7 +24,8 @@ export interface ShellActions {
   selectSequence: (index: number) => boolean;
   setDisplayMode: (mode: DisplayModeName) => boolean;
   setQuality: (preset: QualityPresetName) => boolean;
-  toggleVsync: () => boolean;
+  loadRomFile: (file: Blob) => Promise<string>;
+  togglePacing: () => FramePacingName;
   pressF3: (combo: string) => string | null;
   toggleAudio: () => Promise<boolean>;
   clearCache: () => Promise<boolean>;
@@ -67,11 +69,18 @@ export function populateSelect(select: HTMLSelectElement, items: string[]): void
   select.disabled = items.length === 0;
 }
 
+export function renderPacingButton(button: HTMLButtonElement, pacing: FramePacingName): void {
+  const cap30 = pacing === "ds30";
+  button.textContent = pacingButtonLabel(pacing);
+  button.classList.toggle("active", cap30);
+  button.setAttribute("aria-pressed", String(cap30));
+}
+
 export function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
   dom.romInput.addEventListener("change", () => {
     const file = dom.romInput.files?.[0];
     if (file) {
-      void file.arrayBuffer().then((buf) => actions.loadRomBytes(new Uint8Array(buf), true));
+      void actions.loadRomFile(file);
     }
   });
   dom.qualitySelect.addEventListener("change", () => {
@@ -87,10 +96,7 @@ export function wireDomEvents(dom: ShellDom, actions: ShellActions): void {
     actions.selectSequence(Number(dom.seqSelect.value));
   });
   dom.vsyncBtn.addEventListener("click", () => {
-    const cap30 = actions.toggleVsync();
-    dom.vsyncBtn.textContent = cap30 ? "Pacing: 30 FPS DS" : "Pacing: Display Hz";
-    dom.vsyncBtn.classList.toggle("active", cap30);
-    dom.vsyncBtn.setAttribute("aria-pressed", String(cap30));
+    renderPacingButton(dom.vsyncBtn, actions.togglePacing());
   });
   dom.audioBtn.addEventListener("click", () => {
     void actions.toggleAudio().then((active) => {

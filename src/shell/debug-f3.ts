@@ -1,3 +1,4 @@
+import { type FramePacingName, pacingSyncLabel } from "./pacing.js";
 import type { DebugSnapshot } from "./types.js";
 
 export function formatLeftColumn(snap: DebugSnapshot): string {
@@ -13,13 +14,8 @@ export function formatLeftColumn(snap: DebugSnapshot): string {
   ].join("\n");
 }
 
-export function formatRightColumn(snap: DebugSnapshot): string {
-  const syncLabel =
-    snap.target === "wasm32"
-      ? snap.vsync_mode === "VSync Off"
-        ? "30 FPS DS (browser)"
-        : "Display VSync (browser)"
-      : snap.vsync_mode;
+export function formatRightColumn(snap: DebugSnapshot, pacing: FramePacingName): string {
+  const syncLabel = pacingSyncLabel(snap, pacing);
   return [
     `GPU: ${snap.gpu_backend}`,
     `Adapter: ${snap.gpu_adapter || "default"}`,
@@ -31,7 +27,12 @@ export function formatRightColumn(snap: DebugSnapshot): string {
   ].join("\n");
 }
 
-export function renderF3Overlay(container: HTMLElement, snap: DebugSnapshot, visible: boolean): void {
+export function renderF3Overlay(
+  container: HTMLElement,
+  snap: DebugSnapshot,
+  visible: boolean,
+  pacing: FramePacingName,
+): void {
   container.hidden = !visible;
   if (!visible) {
     container.replaceChildren();
@@ -44,7 +45,7 @@ export function renderF3Overlay(container: HTMLElement, snap: DebugSnapshot, vis
 
   const right = document.createElement("pre");
   right.className = "f3-column";
-  right.textContent = formatRightColumn(snap);
+  right.textContent = formatRightColumn(snap, pacing);
 
   container.append(left, right);
 }
