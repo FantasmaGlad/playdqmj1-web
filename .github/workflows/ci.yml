@@ -19,13 +19,27 @@ jobs:
   verify:
     name: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Read the pinned client revision
+        id: client
+        run: echo "revision=$(jq -er '.config.client_revision | select(test("^[0-9a-f]{40}$"))' package.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: FantasmaGlad/playdqmj1-client
+          ref: ${{ steps.client.outputs.revision }}
+          path: client
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: client
+      - name: Build the engine modules
+        run: scripts/build-wasm.sh client "$RUNNER_TEMP/engine"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -36,8 +50,14 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm test
+        env:
+          PLAYDQMJ1_WASM_DIR: ${{ runner.temp }}/engine
       - run: pnpm run build
+        env:
+          PLAYDQMJ1_WASM_DIR: ${{ runner.temp }}/engine
       - name: Compare two static builds
+        env:
+          PLAYDQMJ1_WASM_DIR: ${{ runner.temp }}/engine
         run: |
           set -euo pipefail
           cp -R dist "$RUNNER_TEMP/first"

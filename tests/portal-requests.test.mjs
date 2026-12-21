@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { setImmediate as nextTick } from "node:timers/promises";
 import test from "node:test";
 
-import { getPage, PortalError } from "../dist/js/portal/request.js";
+import { getPage, PortalError } from "../build/js/portal/request.js";
 
 test("portal links preserve the game and pages load no game runtime", () => {
   const home = readFileSync("public/index.html", "utf8");
@@ -11,7 +11,7 @@ test("portal links preserve the game and pages load no game runtime", () => {
     const page = readFileSync(`public/${route}/index.html`, "utf8");
     assert.match(home, new RegExp(`href="/${route}" target="_blank" rel="noopener"`));
     assert.match(page, new RegExp(`data-page="${route}"`));
-    assert.match(page, /src="\/js\/portal\/portal.js"/);
+    assert.match(page, /src="\/assets\/portal.js"/);
     assert.doesNotMatch(page, /wasm|\/shell\//i);
   }
 });
@@ -113,7 +113,7 @@ test("new league selection discards late results and rejects the wrong league", 
   const pending = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(page));
   fetch.mock.mockImplementationOnce(() => pending.promise);
-  await import("../dist/js/portal/portal.js?league");
+  await import("../build/js/portal/portal.js?league");
   untested.click();
   await nextTick();
   assert.equal(fetch.mock.calls[0].arguments[1].signal.aborted, true);
@@ -131,31 +131,37 @@ test("new league selection discards late results and rejects the wrong league", 
 
 test("status refresh pauses while hidden and honors a server cooldown across visibility changes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
-  const { hide, refresh } = mount(t, "status");
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
-  fetch.mock.mockImplementationOnce(async () => new Response("", {
-    status: 429, headers: { "Retry-After": "45" },
-  }));
-  await import("../dist/js/portal/portal.js?status");
+  const { hide, refresh, results } = mount(t, "status");
+  let round = 0;
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url === "/api/v1/status") round += 1;
+    return round === 1
+      ? new Response("", { status: 429, headers: { "Retry-After": "45" } })
+      : new Response("", { status: 503 });
+  });
+  const statusCalls = () => fetch.mock.calls.filter((call) => call.arguments[0] === "/api/v1/status").length;
+  await import("../build/js/portal/portal.js?status");
   await nextTick();
   assert.equal(refresh.disabled, true);
   hide(true);
   t.mock.timers.tick(30000);
   hide(false);
   t.mock.timers.tick(14999);
-  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(statusCalls(), 1);
   t.mock.timers.tick(1);
   await nextTick();
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(statusCalls(), 2);
   assert.equal(refresh.disabled, false);
   t.mock.timers.tick(29999);
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(statusCalls(), 2);
   t.mock.timers.tick(1);
   await nextTick();
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(statusCalls(), 3);
+  assert.equal(fetch.mock.callCount(), 6);
+  assert.equal(results.children.length, 0);
   hide(true);
   t.mock.timers.tick(90000);
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(statusCalls(), 3);
 });
 
 test("pagination binds the league and cursor, restores focus and restarts on expiry", async (t) => {
@@ -168,7 +174,7 @@ test("pagination binds the league and cursor, restores focus and restarts on exp
     })),
   };
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(page));
-  await import("../dist/js/portal/portal.js?pages");
+  await import("../build/js/portal/portal.js?pages");
   await nextTick();
   assert.equal(pager.hidden, false);
   assert.equal(previous.disabled, true);
@@ -207,7 +213,7 @@ test("manual pages require an explicit refresh after a rate limit", async (t) =>
   fetch.mock.mockImplementationOnce(async () => new Response("", {
     status: 429, headers: { "Retry-After": "10" },
   }));
-  await import("../dist/js/portal/portal.js?replays");
+  await import("../build/js/portal/portal.js?replays");
   await nextTick();
   assert.equal(refresh.disabled, true);
   assert.match(message.textContent, /10 seconds/);
@@ -230,10 +236,29 @@ test("status panel loads both summaries and preserves stale notices", async (t) 
   fetch.mock.mockImplementationOnce(async () => Response.json({
     status: "degraded", playersOnline: 4, activeMatches: 1, version: "0.1.0", updatedAt,
   }));
-  await import("../dist/js/portal/portal.js?totals");
+  await import("../build/js/portal/portal.js?totals");
   await nextTick();
   assert.deepEqual(fetch.mock.calls.map((call) => call.arguments[0]), ["/api/v1/status", "/api/v1/stats"]);
   assert.equal(message.textContent, "");
   assert.equal(results.children[1].children[0].children[1].textContent, "Degraded");
   assert.match(results.children[3].children[0].textContent, /Outdated/);
+});
+
+test("a refresh keeps the rendered results until new data differs", async (t) => {
+  const { message, refresh, results } = mount(t, "replays");
+  const catalog = { available: false, items: [], nextCursor: null };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(catalog));
+  await import("../build/js/portal/portal.js?steady");
+  await nextTick();
+  const shown = results.children[0];
+  const pending = Promise.withResolvers();
+  fetch.mock.mockImplementationOnce(() => pending.promise);
+  refresh.click();
+  assert.equal(results.children[0], shown);
+  assert.equal(results.attributes["aria-busy"], "true");
+  assert.equal(message.textContent, "");
+  pending.resolve(Response.json(catalog));
+  await nextTick();
+  assert.equal(results.children[0], shown);
+  assert.equal(results.attributes["aria-busy"], "false");
 });

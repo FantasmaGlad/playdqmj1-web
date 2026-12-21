@@ -3,18 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Secondary Display</title>
-    <link rel="stylesheet" href="/styles.css" />
+    <title>PlayDQMJ1 bottom screen</title>
+    <link rel="stylesheet" href="/assets/shell.css" />
   </head>
   <body>
-    <main class="secondary-main">
-      <div class="stage-bar">
-        <span id="secondary-status" role="status" aria-live="polite">Waiting for primary display</span>
-      </div>
-      <div class="stage mode-adaptive">
-        <pre id="secondary-mirror" class="f3-column"></pre>
-      </div>
-    </main>
-    <script type="module" src="/js/shell/secondary.js"></script>
+    <canvas id="bottom-screen" class="bottom-screen" aria-label="Bottom screen"></canvas>
   </body>
 </html>

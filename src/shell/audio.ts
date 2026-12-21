@@ -1,137 +1,70 @@
-import { errorText } from "./rom.js";
-import type { WasmSession } from "./types.js";
+import { type SynthCommand, SYNTH_PROCESSOR, type SynthOptions } from "./audio-protocol.js";
+import { describe } from "./rom-protocol.js";
 
-const PRIME_BLOCKS = 4;
-const PRIME_FRAMES = 2048;
-
-interface WorkletRequest {
-  type?: string;
-  frames?: number;
-  underruns?: number;
+export interface AudioMessage {
+  tag(): number;
+  take_payload(): Uint8Array;
+  free(): void;
 }
 
-export class DsAudioEngine {
-  private ctx: AudioContext | null = null;
-  private graph: Promise<AudioWorkletNode> | null = null;
-  private worklet: AudioWorkletNode | null = null;
-  private session: WasmSession | null = null;
-  private running = false;
+export interface AudioSink {
+  next_audio_command(): AudioMessage | undefined;
+  report_audio(words: Uint32Array): boolean;
+}
+
+export class AudioOutput {
+  private context: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
 
   constructor(
-    private readonly onState: (active: boolean) => void,
-    private readonly onError: (message: string) => void,
+    private readonly module: WebAssembly.Module,
+    private readonly workletUrl: string,
+    private readonly sink: AudioSink,
+    private readonly report: (message: string) => void,
   ) {}
 
-  isRunning(): boolean {
-    return this.running;
-  }
-
-  toggle(session: WasmSession | null): boolean {
-    if (this.running) {
-      this.stop();
-      return false;
-    }
-    return this.start(session);
-  }
-
-  start(session: WasmSession | null): boolean {
-    if (!session || typeof AudioContext === "undefined") {
-      return false;
-    }
-    this.session = session;
-    if (this.running) {
-      return true;
-    }
-    this.running = true;
-    this.onState(true);
-    void this.activate();
-    return true;
-  }
-
-  stop(): void {
-    if (!this.running) {
+  resume(): void {
+    if (typeof AudioContext === "undefined") return;
+    if (this.context) {
+      if (this.context.state === "suspended") this.context.resume().catch((error: unknown) => this.fail(error));
       return;
     }
-    this.running = false;
-    this.onState(false);
-    this.session?.clear_audio_output();
-    this.worklet?.port.postMessage({ type: "clear" });
-    const ctx = this.ctx;
-    if (ctx && ctx.state === "running") {
-      ctx.suspend().catch((err: unknown) => this.onError(`Audio suspend failed: ${errorText(err)}`));
+    const context = new AudioContext({ latencyHint: "interactive" });
+    this.context = context;
+    this.build(context).catch((error: unknown) => this.fail(error));
+  }
+
+  pump(): void {
+    const port = this.node?.port;
+    if (!port) return;
+    for (let message = this.sink.next_audio_command(); message; message = this.sink.next_audio_command()) {
+      const command: SynthCommand = { tag: message.tag(), payload: message.take_payload() };
+      message.free();
+      const { buffer } = command.payload;
+      port.postMessage(command, buffer instanceof ArrayBuffer ? [buffer] : []);
     }
   }
 
-  flush(session: WasmSession | null): void {
-    if (!this.running || !this.worklet || !session) {
-      return;
-    }
-    this.session = session;
-    this.worklet.port.postMessage({ type: "clear" });
-    this.prime(this.worklet, session);
-  }
-
-  private async activate(): Promise<void> {
-    try {
-      const node = await this.ensureGraph();
-      if (!this.running || !this.ctx) {
-        return;
-      }
-      node.port.postMessage({ type: "clear" });
-      if (this.session) {
-        this.prime(node, this.session);
-      }
-      await this.ctx.resume();
-    } catch (err) {
-      this.graph = null;
-      this.worklet = null;
-      if (this.running) {
-        this.running = false;
-        this.onState(false);
-      }
-      this.onError(`Audio unavailable: ${errorText(err)}`);
-    }
-  }
-
-  private ensureGraph(): Promise<AudioWorkletNode> {
-    this.graph ??= this.buildGraph();
-    return this.graph;
-  }
-
-  private async buildGraph(): Promise<AudioWorkletNode> {
-    const ctx = new AudioContext({ sampleRate: 48_000 });
-    this.ctx = ctx;
-    try {
-      await ctx.audioWorklet.addModule("/audio-worklet.js");
-    } catch (err) {
-      this.ctx = null;
-      await ctx.close();
-      throw err;
-    }
-    const node = new AudioWorkletNode(ctx, "ds-audio-processor", {
+  private async build(context: AudioContext): Promise<void> {
+    await context.audioWorklet.addModule(this.workletUrl);
+    const options: SynthOptions = { module: this.module };
+    const node = new AudioWorkletNode(context, SYNTH_PROCESSOR, {
+      numberOfInputs: 0,
       outputChannelCount: [2],
+      processorOptions: options,
     });
-    node.port.onmessage = (event: MessageEvent<WorkletRequest>) => this.serve(node, event.data);
-    node.connect(ctx.destination);
-    this.worklet = node;
-    return node;
+    node.port.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data instanceof Uint32Array && !this.sink.report_audio(event.data)) {
+        this.report("Audio report rejected by the engine");
+      }
+    };
+    node.onprocessorerror = () => this.report("Audio processor stopped after an error");
+    node.connect(context.destination);
+    this.node = node;
+    await context.resume();
   }
 
-  private serve(node: AudioWorkletNode, request: WorkletRequest | undefined): void {
-    if (request?.type !== "need" || !this.running || !this.session) {
-      return;
-    }
-    const underruns = request.underruns;
-    if (typeof underruns === "number" && Number.isSafeInteger(underruns) && underruns >= 0) {
-      this.session.report_audio_underruns(underruns);
-    }
-    const frames = Math.min(4096, Math.max(256, request.frames ?? PRIME_FRAMES));
-    node.port.postMessage(this.session.render_audio_block(frames));
-  }
-
-  private prime(node: AudioWorkletNode, session: WasmSession): void {
-    for (let i = 0; i < PRIME_BLOCKS; i += 1) {
-      node.port.postMessage(session.render_audio_block(PRIME_FRAMES));
-    }
+  private fail(error: unknown): void {
+    this.report(`Audio unavailable: ${describe(error)}`);
   }
 }

@@ -10,7 +10,7 @@
     "exactOptionalPropertyTypes": true,
     "noFallthroughCasesInSwitch": true,
     "isolatedModules": true,
-    "outDir": "dist/js",
+    "outDir": "build/js",
     "rootDir": "src",
     "skipLibCheck": true
   },

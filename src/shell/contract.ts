@@ -1,0 +1,166 @@
+export type DisplayModeId = "adaptive" | "classic_ds" | "split_screen" | "dual_window";
+export type QualityPresetId = "ultra" | "high" | "classic";
+export type VsyncModeId = "auto" | "unlocked";
+export type SettingId = "display_mode" | "quality_preset" | "vsync_mode";
+
+export interface Settings {
+  display_mode: DisplayModeId;
+  quality_preset: QualityPresetId;
+  vsync_mode: VsyncModeId;
+}
+
+export interface RomSummary {
+  region: "eur" | "usa" | "jpn";
+  game_code: string;
+  files: number;
+  sequences: number;
+}
+
+export type DebugSnapshot = Readonly<Record<string, unknown>> & {
+  readonly version: string;
+  readonly display_mode: DisplayModeId;
+  readonly rom_files: number;
+  readonly rom_indexed_files: number;
+};
+
+export type UiEvent =
+  | { event: "setting_changed"; setting: SettingId; value: string }
+  | { event: "copy_snapshot"; snapshot: DebugSnapshot };
+
+type JsonType = "object" | "array" | "string" | "integer" | "number" | "boolean" | "null";
+
+export interface SchemaNode {
+  readonly $ref?: string;
+  readonly type?: JsonType | readonly JsonType[];
+  readonly enum?: readonly unknown[];
+  readonly pattern?: string;
+  readonly minimum?: number;
+  readonly items?: SchemaNode;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  readonly properties?: Readonly<Record<string, SchemaNode>>;
+  readonly required?: readonly string[];
+  readonly additionalProperties?: boolean;
+  readonly oneOf?: readonly SchemaNode[];
+}
+
+export interface ContractSchema {
+  readonly $defs: Readonly<Record<string, SchemaNode>>;
+}
+
+export class ContractError extends Error {
+  constructor(
+    readonly definition: string,
+    readonly path: string,
+    detail: string,
+  ) {
+    super(`${definition}${path}: ${detail}`);
+  }
+}
+
+function typeOf(value: unknown): JsonType {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
+  if (typeof value === "string") return "string";
+  if (typeof value === "boolean") return "boolean";
+  return "object";
+}
+
+function typeMatches(expected: JsonType, actual: JsonType): boolean {
+  return expected === actual || (expected === "number" && actual === "integer");
+}
+
+export class ContractValidator {
+  constructor(private readonly schema: ContractSchema) {}
+
+  validate(definition: string, value: unknown): void {
+    const node = this.schema.$defs[definition];
+    if (!node) throw new ContractError(definition, "", "unknown definition");
+    this.check(definition, node, value, "");
+  }
+
+  parse<T>(definition: string, json: string): T {
+    let value: unknown;
+    try {
+      value = JSON.parse(json);
+    } catch (error) {
+      throw new ContractError(definition, "", `invalid JSON (${String(error)})`);
+    }
+    this.validate(definition, value);
+    return value as T;
+  }
+
+  private resolve(definition: string, node: SchemaNode, path: string): SchemaNode {
+    if (node.$ref === undefined) return node;
+    const name = node.$ref.startsWith("#/$defs/") ? node.$ref.slice(8) : "";
+    const target = this.schema.$defs[name];
+    if (!target) throw new ContractError(definition, path, `unresolved ${node.$ref}`);
+    return target;
+  }
+
+  private check(definition: string, raw: SchemaNode, value: unknown, path: string): void {
+    const node = this.resolve(definition, raw, path);
+    const fail = (detail: string): never => {
+      throw new ContractError(definition, path, detail);
+    };
+    if (node.oneOf) {
+      const matches = node.oneOf.filter((branch) => this.accepts(definition, branch, value, path));
+      if (matches.length !== 1) fail(`matches ${matches.length} oneOf branches`);
+      return;
+    }
+    const actual = typeOf(value);
+    if (node.type !== undefined) {
+      const allowed: readonly JsonType[] = typeof node.type === "string" ? [node.type] : node.type;
+      if (!allowed.some((expected) => typeMatches(expected, actual))) fail(`expected ${allowed.join("|")}, got ${actual}`);
+    }
+    if (node.enum && !node.enum.includes(value)) fail(`value ${JSON.stringify(value)} not in enum`);
+    if (typeof value === "string" && node.pattern !== undefined && !new RegExp(node.pattern, "u").test(value)) {
+      fail(`does not match ${node.pattern}`);
+    }
+    if (typeof value === "number" && node.minimum !== undefined && value < node.minimum) fail(`below ${node.minimum}`);
+    if (Array.isArray(value)) this.checkArray(definition, node, value, path, fail);
+    if (actual === "object") this.checkObject(definition, node, value as Record<string, unknown>, path, fail);
+  }
+
+  private checkArray(
+    definition: string,
+    node: SchemaNode,
+    value: readonly unknown[],
+    path: string,
+    fail: (detail: string) => never,
+  ): void {
+    if (node.minItems !== undefined && value.length < node.minItems) fail(`fewer than ${node.minItems} items`);
+    if (node.maxItems !== undefined && value.length > node.maxItems) fail(`more than ${node.maxItems} items`);
+    const items = node.items;
+    if (items) value.forEach((item, index) => this.check(definition, items, item, `${path}[${index}]`));
+  }
+
+  private checkObject(
+    definition: string,
+    node: SchemaNode,
+    value: Record<string, unknown>,
+    path: string,
+    fail: (detail: string) => never,
+  ): void {
+    const properties = node.properties ?? {};
+    for (const key of node.required ?? []) {
+      if (!Object.hasOwn(value, key)) fail(`missing ${key}`);
+    }
+    for (const [key, item] of Object.entries(value)) {
+      const child = properties[key];
+      if (child) this.check(definition, child, item, `${path}.${key}`);
+      else if (node.additionalProperties === false) fail(`unexpected ${key}`);
+    }
+  }
+
+  private accepts(definition: string, node: SchemaNode, value: unknown, path: string): boolean {
+    try {
+      this.check(definition, node, value, path);
+      return true;
+    } catch (error) {
+      if (error instanceof ContractError) return false;
+      throw error;
+    }
+  }
+}
