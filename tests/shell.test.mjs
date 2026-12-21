@@ -101,6 +101,7 @@ test("portal validators accept valid API payloads and reject malformed or unsafe
 });
 
 test("bridge contract handles unloaded session and settings safely", () => {
+  const applied = [];
   const bridge = createBridge({
     getSession: () => null,
     onLoadRom: async () => "{}",
@@ -109,6 +110,7 @@ test("bridge contract handles unloaded session and settings safely", () => {
     onDisplayMode: () => true,
     onQuality: () => true,
     onVsync: () => true,
+    onFramePacing: (mode) => applied.push(mode),
     onPressF3: () => null,
     gpu: { webgpu: true, webgl2: true, preferred: "webgpu" },
   });
@@ -116,6 +118,9 @@ test("bridge contract handles unloaded session and settings safely", () => {
   assert.deepEqual(bridge.listModels(), []);
   assert.equal(bridge.setQuality("ultra"), true);
   assert.equal(bridge.setVsyncUnlocked(true), true);
+  assert.equal(bridge.setFramePacing("ds30"), true);
+  assert.equal(bridge.setFramePacing("60"), false);
+  assert.deepEqual(applied, ["ds30"]);
   assert.ok(bridge.version.startsWith("0.1.0+"));
 });
 

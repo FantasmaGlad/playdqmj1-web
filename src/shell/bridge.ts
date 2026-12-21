@@ -6,6 +6,7 @@ import type {
   QualityPresetName,
   WasmSession,
 } from "./types.js";
+import { type FramePacingName, isFramePacing } from "./pacing.js";
 
 export interface BridgeCallbacks {
   getSession: () => WasmSession | null;
@@ -15,6 +16,7 @@ export interface BridgeCallbacks {
   onDisplayMode: (mode: DisplayModeName) => boolean;
   onQuality: (preset: QualityPresetName) => boolean;
   onVsync: (unlocked: boolean) => boolean;
+  onFramePacing: (mode: FramePacingName) => void;
   onPressF3: (combo: string) => string | null;
   gpu: GpuCapabilities;
 }
@@ -32,6 +34,13 @@ export function createBridge(callbacks: BridgeCallbacks): PlayDqmj1Bridge {
     setDisplayMode: (mode: DisplayModeName) => callbacks.onDisplayMode(mode),
     setQuality: (preset: QualityPresetName) => callbacks.onQuality(preset),
     setVsyncUnlocked: (unlocked: boolean) => callbacks.onVsync(unlocked),
+    setFramePacing(mode: unknown): boolean {
+      if (!isFramePacing(mode)) {
+        return false;
+      }
+      callbacks.onFramePacing(mode);
+      return true;
+    },
     pressF3: (combo: string) => callbacks.onPressF3(combo),
     getSnapshot(): DebugSnapshot | null {
       const session = callbacks.getSession();
