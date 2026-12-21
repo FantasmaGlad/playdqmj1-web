@@ -2,6 +2,7 @@ import {
   checkRomSize,
   describe,
   hex,
+  isRomRequest,
   ROM_CACHE_FILE,
   ROM_SLICE_BYTES,
   RomFault,
@@ -132,8 +133,12 @@ async function serve(request: RomRequest): Promise<RomReply> {
   return { id, kind: "rom", bytes: bytes.buffer, sha256, source, storageError: failure };
 }
 
-scope.addEventListener("message", (event) => {
+scope.addEventListener("message", (event: MessageEvent<unknown>) => {
   const request = event.data;
+  if (event.origin !== "" || !isRomRequest(request)) {
+    console.error("ROM worker rejected a message that is not a ROM request");
+    return;
+  }
   serve(request).then(
     (reply) => scope.postMessage(reply, reply.kind === "rom" ? [reply.bytes] : []),
     (error: unknown) => {

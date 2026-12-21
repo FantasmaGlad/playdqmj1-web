@@ -7,7 +7,7 @@ import { isSynthCommand } from "../build/js/shell/audio-protocol.js";
 import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
 import { isEngineKey } from "../build/js/shell/keyboard.js";
 import { RomClient, RomError } from "../build/js/shell/rom-client.js";
-import { checkRomSize, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
+import { checkRomSize, isRomRequest, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
 
@@ -114,6 +114,16 @@ test("ROM sizes are bounded", () => {
   checkRomSize(134_217_728);
   for (const size of [0, -1, 1.5, MAX_ROM_BYTES + 1, Number.NaN]) {
     assert.throws(() => checkRomSize(size), (error) => error instanceof RomFault && error.stage === "read");
+  }
+});
+
+test("the ROM worker accepts only well-formed requests", () => {
+  assert.equal(isRomRequest({ id: 1, kind: "open_file", file: new Blob([]) }), true);
+  assert.equal(isRomRequest({ id: 2, kind: "open_cached" }), true);
+  assert.equal(isRomRequest({ id: 3, kind: "clear" }), true);
+  for (const value of [null, 7, {}, { id: 0, kind: "clear" }, { id: 1.5, kind: "clear" },
+    { id: 1, kind: "open_file" }, { id: 1, kind: "open_file", file: "rom.nds" }, { id: 1, kind: "delete" }]) {
+    assert.equal(isRomRequest(value), false);
   }
 });
 

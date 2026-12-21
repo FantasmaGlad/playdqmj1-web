@@ -22,6 +22,14 @@ export type RomReply =
   | { readonly id: number; readonly kind: "cleared" }
   | { readonly id: number; readonly kind: "error"; readonly stage: RomStage; readonly detail: string };
 
+export function isRomRequest(value: unknown): value is RomRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, kind, file } = value as { id?: unknown; kind?: unknown; file?: unknown };
+  if (!Number.isSafeInteger(id) || (id as number) < 1) return false;
+  if (kind === "open_file") return file instanceof Blob;
+  return kind === "open_cached" || kind === "clear";
+}
+
 export class RomFault extends Error {
   constructor(
     readonly stage: RomStage,
