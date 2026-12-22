@@ -24,9 +24,9 @@ for (const file of tsFiles) {
   }
 }
 
-for (const file of [...PAGES.map((page) => join("public", page)), "apex/index.html"]) {
+for (const file of PAGES.map((page) => join("public", page))) {
   const html = readFileSync(file, "utf8");
-  if (/https?:\/\/(?!(?:play\.)?dqmj1\.wiki\/)/i.test(html)) {
+  if (/https?:\/\/(?!play\.dqmj1\.wiki\/)/i.test(html)) {
     errors.push(`${file}: external URLs are forbidden`);
   }
   if (/src="\/js\/|href="\/[a-z-]+\.css"/.test(html)) {

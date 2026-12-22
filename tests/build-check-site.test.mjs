@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 
-import { buildApex } from "../scripts/apex.mjs";
 import { renderNginxHeaders } from "../scripts/security-headers.mjs";
 import { checkSite } from "../scripts/site-checks.mjs";
 
@@ -138,29 +137,6 @@ test("the contact file is renewed a month before it expires", async (t) => {
   const site = deployedSite(t, { [CONTACT]: "Expires: 2027-01-30T00:00:00Z\n" });
   assert.deepEqual((await failuresOf(t, site)).failures, [`${CONTACT}: expires in 29 days, renew it 30 days ahead`]);
   await assert.rejects(failuresOf(t, deployedSite(t, { [CONTACT]: "Contact: none\n" })), /no readable Expires/);
-});
-
-test("the bare domain serves its key directory to other origins", async (t) => {
-  const root = scratch(t);
-  await buildApex(root);
-  const read = (file) => readFileSync(join(root, file));
-  const html = read("index.html");
-  const style = /\/assets\/apex-[A-Z0-9]+\.css/.exec(html)[0];
-  const key = "/.well-known/openpgpkey/hu/t5s8ztdbon8yzntexy6oz5y48etqsnbb";
-  const resources = {
-    "/": resource("text/html", REVALIDATED, html),
-    [style]: resource("text/css", IMMUTABLE, read(style)),
-    "/robots.txt": resource("text/plain", HOURLY, read("robots.txt")),
-    "/sitemap.xml": resource("text/xml", HOURLY, read("sitemap.xml")),
-    "/security.asc": resource("application/pgp-keys", HOURLY, read("security.asc")),
-    [CONTACT]: resource("text/plain", HOURLY, read(CONTACT)),
-    "/.well-known/openpgpkey/policy": resource("application/octet-stream", HOURLY, ""),
-    [key]: resource("application/octet-stream", HOURLY, read(key)),
-  };
-  for (const path of [key, "/.well-known/openpgpkey/policy"]) resources[path].headers["access-control-allow-origin"] = "*";
-  assert.deepEqual((await failuresOf(t, { root, resources })).failures, []);
-  delete resources[key].headers["access-control-allow-origin"];
-  assert.deepEqual((await failuresOf(t, { root, resources })).failures, [`${key}: Access-Control-Allow-Origin is missing, expected *`]);
 });
 
 async function command(...args) {

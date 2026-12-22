@@ -2,10 +2,9 @@ import { execFileSync } from "node:child_process";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { buildApex, copySecurityContact } from "./apex.mjs";
 import { bundle } from "./bundle.mjs";
 import { compressTree, servedBytes } from "./compress.mjs";
-import { SITE, writeCrawlFiles } from "./crawl.mjs";
+import { writeCrawlFiles } from "./crawl.mjs";
 import { stageModules, typecheckAgainstModules } from "./engine-modules.mjs";
 import { replaceTree } from "./file-tree.mjs";
 import { rewritePages } from "./pages.mjs";
@@ -15,7 +14,6 @@ const MAX_BROTLI_BYTES = 102_400;
 const STAGE = "build/site";
 
 export const SITE_OUT = "dist";
-export const APEX_OUT = "build/apex";
 export const HEADERS_OUT = "build/headers.conf";
 
 function checkBudget(out) {
@@ -42,13 +40,9 @@ export async function buildSite(pkg, engine) {
   rmSync(STAGE, { recursive: true, force: true });
   cpSync("public", STAGE, { recursive: true });
   rewritePages(STAGE, await bundle(modules, STAGE));
-  copySecurityContact(STAGE);
-  writeCrawlFiles(STAGE, SITE);
-  await buildApex(APEX_OUT);
-  for (const out of [STAGE, APEX_OUT]) {
-    writeFileSync(join(out, "version.json"), `${JSON.stringify({ version, client })}\n`, "utf8");
-    compressTree(out);
-  }
+  writeCrawlFiles(STAGE);
+  writeFileSync(join(STAGE, "version.json"), `${JSON.stringify({ version, client })}\n`, "utf8");
+  compressTree(STAGE);
   const bytes = checkBudget(STAGE);
   writeFileSync(HEADERS_OUT, renderNginxHeaders(), "utf8");
   replaceTree(STAGE, SITE_OUT);
