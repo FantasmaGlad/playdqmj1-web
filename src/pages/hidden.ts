@@ -1,11 +1,12 @@
-import { LOCALES } from "../locales/index.ts";
+import { DEFAULT_LOCALE, LOCALES } from "../locales/index.ts";
 import { type Assets, assetUrl, escape, pathOf, renderHiddenHead } from "./layout.ts";
 
 export function renderSecondScreen(assets: Assets): string {
   const style = `<link rel="stylesheet" href="${assetUrl(assets, "/assets/shell.css")}">`;
-  return `${renderHiddenHead("PlayDQMJ1", [style])}
+  const { bottom_window, bottom_screen } = DEFAULT_LOCALE.shell;
+  return `${renderHiddenHead(bottom_window, [style])}
 <body>
-<canvas id="bottom-screen" class="bottom-screen"></canvas>
+<canvas id="bottom-screen" class="bottom-screen" aria-label="${escape(bottom_screen)}"></canvas>
 </body>
 </html>
 `;

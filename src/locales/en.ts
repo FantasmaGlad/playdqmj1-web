@@ -1,6 +1,6 @@
 import type { Locale } from "./text.ts";
 
-export const EN: Locale = {
+export const EN = {
   lang: "en",
   territory: "en_US",
   name: "English",
@@ -18,7 +18,7 @@ export const EN: Locale = {
   script_needed: "Enable JavaScript to load the current results.",
   missing: "This page does not exist.",
   rights:
-    "Unofficial fan project, not affiliated with SQUARE ENIX. All rights to Dragon Quest Monsters: Joker and its music belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and SUGIYAMA KOBO.",
+    "Unofficial fan project, not affiliated with SQUARE ENIX. All rights to Dragon Quest Monsters: Joker belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and, for the music, SUGIYAMA KOBO.",
   source: "Source code",
   report: "Report a problem",
   security: "Security",
@@ -66,6 +66,7 @@ export const EN: Locale = {
     not_running: "The ROM was not opened because the engine is not running. Reload the page, then open it again.",
     stored_unreadable: "The stored ROM could not be read. Open the ROM file again. {cause}",
     stored_refused: "The engine refused the stored ROM, which was removed. Open another ROM file. {cause}",
+    stored_not_removed: "The engine refused the stored ROM, which could not be removed. Open another ROM file. {cause}",
     stored_damaged: "The stored ROM is damaged. Open the ROM file again. {cause}",
     file_unreadable: "The selected file could not be read. {cause}",
     file_refused: "The engine refused the selected file. {cause}",
@@ -73,6 +74,8 @@ export const EN: Locale = {
     not_kept: "ROM not kept for the next visit. {cause}",
     copied: "Diagnostics copied",
     copy_failed: "Copy failed: {cause}",
+    bottom_window: "PlayDQMJ1 bottom screen",
+    bottom_screen: "Bottom screen",
     dual_needs_webgpu: "Dual Window needs WebGPU, the display uses {backend}",
     dual_needs_gpu: "Dual Window needs WebGPU, and no GPU is available",
     dual_blocked: "Dual Window needs pop-ups to be allowed for this site",
@@ -127,4 +130,4 @@ export const EN: Locale = {
     },
     totals: { label: "League totals", headings: ["League", "Ranked players", "Ranked matches"] },
   },
-};
+} as const satisfies Locale;

@@ -4,7 +4,7 @@ import test from "node:test";
 import { DualWindow } from "../build/js/shell/dual-window.js";
 import { FakePopup, FakeResizeObserver } from "./fakes/dom.mjs";
 import { cached, mountShell } from "./fakes/shell.mjs";
-import { said as english } from "./fakes/text.mjs";
+import { said as english, shell as text } from "./fakes/text.mjs";
 
 async function dual() {
   const mounted = mountShell(cached);
@@ -66,6 +66,20 @@ test("a popup cut off by the browser returns the game to one window for the next
   assert.equal(dom.error.textContent, "");
 });
 
+test("the second window names itself and its screen in the language of the game", async () => {
+  const { popup } = await dual();
+  const { document, canvas } = popup.page;
+  assert.deepEqual([document.documentElement.lang, document.title, canvas.ariaLabel], ["fr", "PlayDQMJ1 bottom screen", "Bottom screen"]);
+});
+
+test("Dual Window without a graphics processor says so", async () => {
+  const { session, dom, shell, start } = mountShell(cached);
+  session.gpu = async () => { throw new Error("no adapter"); };
+  await start();
+  assert.equal(shell.setSetting("display_mode", "dual_window"), false);
+  assert.match(dom.error.textContent, /no GPU is available/);
+});
+
 test("the canvas has its real size when the engine receives it", async () => {
   const { session } = await dual();
   assert.deepEqual(session.secondarySize, [10, 10]);
@@ -92,11 +106,12 @@ test("a bottom screen that cannot be attached is closed before its owner hears o
   const surface = { attach_secondary_canvas: () => { throw new Error("no surface"); }, detach_secondary_canvas: () => {} };
   const heard = [];
   const watched = FakeResizeObserver.active.size;
-  const dual = new DualWindow(surface, { open: () => popup.window }, {
+  const opener = { open: () => popup.window, document: { documentElement: { lang: "en" } } };
+  const dual = new DualWindow(surface, opener, {
     attached: () => heard.push("attached"),
     closed: () => heard.push(`closed ${popup.closed}`),
     failed: (message, cause) => heard.push(english(message, cause)),
-  });
+  }, text);
   assert.equal(dual.open(), true);
   dual.frame();
   dual.frame();

@@ -193,6 +193,8 @@ test("absent, denied, unreadable, refused and damaged stored copies give distinc
   assert.match(denied[0], /^stored: This browser does not let the page keep files, .*SecurityError$/);
   assert.equal(denied[1], "prompt");
   assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: COPY } : { id, kind: "discarded" }))).at(-2), /^stored: The engine refused the stored ROM, which was removed\. .*header crc/);
+  const kept = await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: COPY } : { id, kind: "error", stage: "storage", detail: "locked" }));
+  assert.match(kept.at(-2), /^stored: The engine refused the stored ROM, which could not be removed\. .*header crc/);
   assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [5]), name: COPY } : { id, kind: "error", stage: "integrity", detail }))).at(-2), /^stored: The stored ROM is damaged\./);
 });
 

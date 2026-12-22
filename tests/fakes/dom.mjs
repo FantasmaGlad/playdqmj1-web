@@ -32,7 +32,7 @@ export function statusDom() {
 export class FakeWindow extends EventTarget {
   ResizeObserver = FakeResizeObserver;
   devicePixelRatio = 1;
-  document = Object.assign(new EventTarget(), { hidden: false });
+  document = Object.assign(new EventTarget(), { hidden: false, documentElement: { lang: "fr" } });
   performance = globalThis.performance;
   console = { info() {}, error() {}, warn() {} };
   navigator = { storage: { persist: async () => true } };
@@ -78,7 +78,7 @@ class FakePopupPage extends EventTarget {
   devicePixelRatio = 1;
   location = { pathname: "/secondary.html" };
   canvas = new FakeCanvas();
-  document = { readyState: "complete", getElementById: () => this.canvas };
+  document = { readyState: "complete", title: "", documentElement: { lang: "en" }, getElementById: () => this.canvas };
 }
 
 const CROSS_ORIGIN_PROPERTIES = new Set(["closed", "close", "focus"]);
