@@ -13,6 +13,7 @@ export interface RomEvents {
   prompt(): void;
   mounted(summary: RomSummary): void;
   failed(message: string, stored: boolean): void;
+  notKept(message: string): void;
   log(message: string): void;
 }
 
@@ -133,7 +134,7 @@ export class RomLoader {
       this.show(engine, generation, digest);
       if (digest.storageError !== null) throw new RomError("storage", digest.storageError);
     } catch (error) {
-      this.events.progress(`ROM not kept for the next visit. ${describe(error)}`);
+      this.events.notKept(`ROM not kept for the next visit. ${describe(error)}`);
       return;
     }
     const persisted = await this.storage.persist().catch(() => false);

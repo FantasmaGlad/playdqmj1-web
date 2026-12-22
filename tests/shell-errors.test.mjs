@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
+import { StatusView } from "../build/js/shell/status-view.js";
+import { FakeWindow, statusDom } from "./fakes/dom.mjs";
 import { cached, empty, mountShell } from "./fakes/shell.mjs";
 
 test("a GPU failure stays visible with its cause, with or without a stored ROM", async () => {
@@ -30,6 +33,56 @@ test("an unreadable stored ROM keeps its cause beside the prompt", async () => {
   await start();
   assert.match(dom.error.textContent, /could not be read.*NotReadableError: disk/);
   assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+});
+
+test("a damaged stored ROM is reported over its own game", async () => {
+  const { view, dom, start } = mountShell((request) => (request.kind === "verify"
+    ? { id: request.id, kind: "error", stage: "integrity", detail: "altered" }
+    : cached(request)));
+  await start();
+  await nextTurn();
+  view.frame(16);
+  assert.equal(dom.panel.hidden, false);
+  assert.match(dom.error.textContent, /^The stored ROM is damaged\. .*altered/);
+});
+
+test("a failure ends the progress line", async () => {
+  const { view, session, dom, start } = mountShell(cached);
+  await start();
+  assert.match(dom.status.textContent, /^Indexing/);
+  session.tick_frame = () => { throw new Error("unreachable"); };
+  view.frame(16);
+  assert.equal(dom.status.textContent, "");
+});
+
+test("an error raised just before the panel leaves is repeated over the game", async () => {
+  const { view, dom, shell, start } = mountShell((request) => {
+    if (request.kind === "open_cached") return empty(request);
+    if (request.kind === "open_file") return { ...cached({ ...request, kind: "open_cached" }), name: null };
+    return { id: request.id, kind: "digest", sha256: "ab", storageError: "QuotaExceededError: full" };
+  });
+  await start();
+  await shell.loadRom(new Blob([]));
+  await nextTurn();
+  assert.equal(dom.panel.hidden, false);
+  assert.match(dom.error.textContent, /^ROM not kept for the next visit\. .*full/);
+  view.frame(16);
+  assert.equal(dom.panel.hidden, true);
+  assert.equal(dom.notice.hidden, false);
+  assert.match(dom.notice.textContent, /^ROM not kept for the next visit\. .*full/);
+});
+
+test("a notice keeps its whole time when it replaces another", () => {
+  const view = new FakeWindow();
+  const dom = statusDom();
+  dom.panel.hidden = true;
+  const status = new StatusView(dom, view);
+  status.say("first");
+  status.say("second");
+  view.timers[0]?.();
+  assert.deepEqual([dom.notice.hidden, dom.notice.textContent], [false, "second"]);
+  view.timers[1]();
+  assert.equal(dom.notice.hidden, true);
 });
 
 test("an engine stop is permanent and offers a reload", async () => {

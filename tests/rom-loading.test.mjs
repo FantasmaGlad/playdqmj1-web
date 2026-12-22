@@ -17,6 +17,7 @@ function events(said = []) {
     prompt: () => said.push("prompt"),
     mounted: ({ files }) => said.push(`mounted ${files}`),
     failed: (message, stored) => said.push(`${stored ? "stored" : "selected"}: ${message}`),
+    notKept: (message) => said.push(`storage: ${message}`),
     log: (message) => said.push(message),
   };
 }
@@ -184,7 +185,7 @@ test("persistence is not requested when the ROM could not be stored", async () =
   assert.equal(await loader.open(new Blob(["rom"])), true);
   await nextTurn();
   assert.equal(asked, 0);
-  assert.match(said.at(-1), /not kept for the next visit\. ROM storage failed: 200 MiB needed/);
+  assert.match(said.at(-1), /^storage: ROM not kept for the next visit\. ROM storage failed: 200 MiB needed/);
 });
 
 test("a ROM read before the engine is ready is mounted once it is", async () => {

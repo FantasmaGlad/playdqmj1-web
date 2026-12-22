@@ -1,6 +1,6 @@
 const NOTICE_MS = 6_000;
 
-export type ErrorSource = "engine" | "gpu" | "stored_rom" | "rom";
+export type ErrorSource = "engine" | "gpu" | "stored_rom" | "rom" | "storage";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
 const BLOCKING: readonly ErrorSource[] = [...RELOAD_NEEDED, "stored_rom"];
@@ -34,7 +34,7 @@ export class StatusView {
   fail(source: ErrorSource, message: string): void {
     this.view.console.error(message);
     this.errors.set(source, message);
-    if (source === "engine") this.dom.status.textContent = "";
+    this.dom.status.textContent = "";
     this.render();
     if (this.dom.panel.hidden) this.notify(message);
   }
@@ -55,10 +55,13 @@ export class StatusView {
   }
 
   private render(): void {
-    this.dom.error.textContent = [...this.errors.values()].join("\n");
-    this.dom.error.hidden = this.errors.size === 0;
+    const errors = [...this.errors.values()].join("\n");
+    const shown = !this.dom.panel.hidden;
+    this.dom.error.textContent = errors;
+    this.dom.error.hidden = !errors;
     this.dom.reload.hidden = !this.has(RELOAD_NEEDED);
     this.dom.panel.hidden = this.playing && !this.has(BLOCKING);
+    if (shown && this.dom.panel.hidden && errors) this.notify(errors);
   }
 
   private notify(message: string): void {
