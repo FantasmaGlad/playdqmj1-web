@@ -9,14 +9,14 @@
     "node_version": "24.22.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
     "test": "node scripts/compile.mjs && node --test tests/*.test.mjs",
     "build": "node scripts/build.mjs",
-    "package": "node scripts/build.mjs && node scripts/package.mjs"
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

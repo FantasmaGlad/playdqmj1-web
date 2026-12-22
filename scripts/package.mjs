@@ -5,6 +5,8 @@ import { join, relative } from "node:path";
 
 import { tarball } from "./archive.mjs";
 import { filesUnder } from "./file-tree.mjs";
+import { APEX_OUT, buildSite, HEADERS_OUT, SITE_OUT } from "./site.mjs";
+import { uncommittedFiles } from "./uncommitted.mjs";
 
 const STAGE = "build/package";
 const CHECKSUMS = "SHA256SUMS";
@@ -19,13 +21,9 @@ function sha256(data) {
 
 function requireReproducibleInputs(pkg) {
   const node = process.versions.node;
-  if (node !== pkg.config.node_version) {
-    throw new Error(`Node.js ${node} compresses differently from the pinned ${pkg.config.node_version}`);
-  }
-  const changes = git("status", "--porcelain", "--untracked-files=all");
-  if (changes) throw new Error(`The package must come from a commit, uncommitted changes found:\n${changes}`);
-  const { client } = JSON.parse(readFileSync("dist/version.json", "utf8"));
-  if (client !== pkg.config.client_revision) throw new Error(`dist was built with client ${client}`);
+  if (node !== pkg.config.node_version) throw new Error(`Node.js ${node} is not the pinned ${pkg.config.node_version}`);
+  const files = uncommittedFiles(".");
+  if (files.length > 0) throw new Error(`The package must come from a commit, these files do not:\n${files.join("\n")}`);
 }
 
 function stageLicenses(engine) {
@@ -35,13 +33,13 @@ function stageLicenses(engine) {
   copyFileSync("LICENSE", join(STAGE, "licenses/site/LICENSE"));
 }
 
-function stage(pkg, commit) {
+function stage(pkg, commit, engine) {
   rmSync(STAGE, { recursive: true, force: true });
   mkdirSync(STAGE, { recursive: true });
-  cpSync("dist", join(STAGE, "site"), { recursive: true });
-  cpSync("build/apex", join(STAGE, "apex"), { recursive: true });
-  copyFileSync("build/headers.conf", join(STAGE, "headers.conf"));
-  stageLicenses(process.env.PLAYDQMJ1_WASM_DIR);
+  cpSync(SITE_OUT, join(STAGE, "site"), { recursive: true });
+  cpSync(APEX_OUT, join(STAGE, "apex"), { recursive: true });
+  copyFileSync(HEADERS_OUT, join(STAGE, "headers.conf"));
+  stageLicenses(engine);
   const origin = { version: pkg.version, commit, client: pkg.config.client_revision, node: pkg.config.node_version };
   writeFileSync(join(STAGE, "version.json"), `${JSON.stringify(origin, null, 2)}\n`, "utf8");
 }
@@ -54,8 +52,10 @@ function writeChecksums() {
 }
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+const engine = process.env.PLAYDQMJ1_WASM_DIR;
 requireReproducibleInputs(pkg);
-stage(pkg, git("rev-parse", "HEAD"));
+await buildSite(pkg, engine);
+stage(pkg, git("rev-parse", "HEAD"), engine);
 const names = writeChecksums();
 const archive = tarball(STAGE, names, Number(git("log", "-1", "--format=%ct")));
 const file = `build/${pkg.name}-${pkg.version}.tar.zst`;

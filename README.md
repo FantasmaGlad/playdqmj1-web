@@ -23,7 +23,7 @@
 
 ## Install
 
-Build the site with Node, pnpm and Rust, from a checkout of [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) at the commit that `package.json` names:
+Build the site with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
 
 ```sh
 scripts/build-wasm.sh ../playdqmj1-client /tmp/engine

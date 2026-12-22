@@ -8,6 +8,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { tarball } from "../scripts/archive.mjs";
 import { copyCrateLicense } from "../scripts/crate-license.mjs";
+import { uncommittedFiles } from "../scripts/uncommitted.mjs";
 
 const DATE = 1_700_000_000;
 
@@ -54,9 +55,23 @@ test("tar extracts the archive with root ownership and fixed modes", (t) => {
 
 test("a name that does not fit the tar header is refused", (t) => {
   const root = scratch(t);
-  const name = "n".repeat(101);
-  writeFileSync(join(root, name), "");
-  assert.throws(() => tarball(root, [name], DATE), /longer than 100 bytes/);
+  for (const [name, cause] of [["n".repeat(101), /longer than 100 bytes/], ["\u00e9.txt", /outside printable ASCII/], ["a b", /outside printable ASCII/]]) {
+    writeFileSync(join(root, name), "");
+    assert.throws(() => tarball(root, [name], DATE), cause);
+  }
+});
+
+test("files that no commit holds are listed, ignored ones only among the inputs", (t) => {
+  const root = scratch(t);
+  execFileSync("git", ["init", "--quiet", root]);
+  writeFileSync(join(root, ".git/info/exclude"), "*.local\ncache/\n");
+  for (const dir of ["public", "cache"]) {
+    mkdirSync(join(root, dir));
+    writeFileSync(join(root, dir, "notes.local"), "");
+  }
+  assert.deepEqual(uncommittedFiles(root), ["!! public/notes.local"]);
+  writeFileSync(join(root, "\u00e9.txt"), "");
+  assert.deepEqual(uncommittedFiles(root), ["?? \u00e9.txt", "!! public/notes.local"]);
 });
 
 test("every linked crate comes with a license text", (t) => {

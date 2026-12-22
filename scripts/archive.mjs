@@ -4,6 +4,7 @@ import { constants, zstdCompressSync } from "node:zlib";
 
 const BLOCK_BYTES = 512;
 const NAME_BYTES = 100;
+const NAME = /^[!-~]+$/;
 const CHECKSUM_OFFSET = 148;
 const FILE = { type: "0", mode: 0o644 };
 const DIRECTORY = { type: "5", mode: 0o755 };
@@ -16,7 +17,8 @@ function octal(value, width) {
 }
 
 function header(name, { type, mode }, size, date) {
-  if (Buffer.byteLength(name) > NAME_BYTES) throw new Error(`${name} is longer than ${NAME_BYTES} bytes`);
+  if (!NAME.test(name)) throw new Error(`${name} holds a character outside printable ASCII`);
+  if (name.length > NAME_BYTES) throw new Error(`${name} is longer than ${NAME_BYTES} bytes`);
   const fields = [
     name.padEnd(NAME_BYTES, "\0"),
     octal(mode, 8),
