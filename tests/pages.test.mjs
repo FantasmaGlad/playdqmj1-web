@@ -132,7 +132,7 @@ test("a page says that the project is unofficial and leads to its home, its sour
     assert.ok(footer.includes(`<p>${locale.rights}</p>`));
     for (const holder of ["ARMOR PROJECT", "BIRD STUDIO", "SQUARE ENIX", "SUGIYAMA KOBO"]) assert.ok(locale.rights.includes(holder), holder);
     const home = locale.lang === "en" ? "/" : `/${locale.lang}/`;
-    for (const href of [`https://dqmj1.wiki${home}`, REPOSITORY, `${REPOSITORY}/issues/new/choose`, `https://security.dqmj1.wiki${home}`]) assert.ok(footer.includes(`<a href="${href}">`), href);
+    for (const href of [`https://dqmj1.wiki${home}`, `https://reverse.dqmj1.wiki${home}`, REPOSITORY, `${REPOSITORY}/issues/new/choose`, `https://security.dqmj1.wiki${home}`]) assert.ok(footer.includes(`<a href="${href}">`), href);
   }
 });
 
