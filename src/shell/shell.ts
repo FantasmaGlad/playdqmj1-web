@@ -54,7 +54,10 @@ export class Shell implements KeyTarget, BridgeHost {
       closed: () => this.dualClosed(),
       report: (message) => this.report(message),
     });
-    this.loader = new RomLoader(parts.roms, this.session, parts.validator, (message) => this.report(message));
+    this.loader = new RomLoader(parts.roms, this.session, parts.validator, view.navigator.storage, {
+      report: (message) => this.report(message),
+      log: (message) => view.console.info(message),
+    });
     this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => this.loader.bytes, (message) => this.report(message));
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.report(`Engine stopped: ${describe(error)}`));
   }

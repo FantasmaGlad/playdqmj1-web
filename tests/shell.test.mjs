@@ -7,7 +7,7 @@ import { isSynthCommand } from "../build/js/shell/audio-protocol.js";
 import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
 import { isEngineKey } from "../build/js/shell/keyboard.js";
 import { RomClient, RomError } from "../build/js/shell/rom-client.js";
-import { checkRomSize, isRomRequest, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
+import { checkRomSize, isRomRequest, MAX_ROM_BYTES, recordName, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
 import { FakePort } from "./fakes/port.mjs";
@@ -144,8 +144,13 @@ test("ROM sizes are bounded", () => {
 test("the ROM worker accepts only well-formed requests", () => {
   assert.equal(isRomRequest({ id: 1, kind: "open_file", file: new Blob([]) }), true);
   assert.equal(isRomRequest({ id: 2, kind: "open_cached" }), true);
-  assert.equal(isRomRequest({ id: 3, kind: "clear" }), true);
-  for (const value of [null, 7, {}, { id: 0, kind: "clear" }, { id: 1.5, kind: "clear" },
+  assert.equal(isRomRequest({ id: 3, kind: "keep", file: new Blob([]) }), true);
+  const name = recordName({ size: 4, sha256: "ab".repeat(32) });
+  for (const kind of ["verify", "discard"]) {
+    assert.equal(isRomRequest({ id: 4, kind, name }), true);
+    for (const bad of [undefined, "../dqmj1-rom", "dqmj1-rom.part", `${name}.bak`]) assert.equal(isRomRequest({ id: 4, kind, name: bad }), false);
+  }
+  for (const value of [null, 7, {}, { id: 0, kind: "open_cached" }, { id: 1.5, kind: "open_cached" }, { id: 1, kind: "keep" },
     { id: 1, kind: "open_file" }, { id: 1, kind: "open_file", file: "rom.nds" }, { id: 1, kind: "delete" }]) {
     assert.equal(isRomRequest(value), false);
   }
@@ -153,24 +158,26 @@ test("the ROM worker accepts only well-formed requests", () => {
 
 test("the ROM client maps worker replies and propagates failures with their stage", async () => {
   const bytes = new Uint8Array([1, 2, 3]).buffer;
-  const port = new FakePort((message) => {
-    if (message.kind === "open_cached") return { id: message.id, kind: "empty" };
-    if (message.kind === "clear") return { id: message.id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
-    return { id: message.id, kind: "rom", bytes, sha256: "ab", source: "file", storageError: "QuotaExceededError: full" };
+  const port = new FakePort(({ id, kind }) => {
+    if (kind === "open_cached") return { id, kind: "empty" };
+    if (kind === "discard") return { id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
+    if (kind === "keep") return { id, kind: "digest", sha256: "ab", storageError: "QuotaExceededError: full" };
+    return { id, kind: "rom", bytes, name: null };
   });
   const client = new RomClient(() => port);
   assert.equal(await client.openCached(), null);
   const rom = await client.openFile(new Blob([new Uint8Array(3)]));
   assert.deepEqual([...rom.bytes], [1, 2, 3]);
-  assert.equal(rom.storageError, "QuotaExceededError: full");
-  await assert.rejects(client.clear(), (error) => error instanceof RomError && error.stage === "storage" && /denied/.test(error.message));
-  assert.deepEqual(port.sent.map((m) => m.id), [1, 2, 3]);
+  assert.equal((await client.keep(new Blob([]))).storageError, "QuotaExceededError: full");
+  await assert.rejects(client.discard("copy"), (error) => error instanceof RomError && error.stage === "storage" && /denied/.test(error.message));
+  await assert.rejects(client.verify("copy"), /unexpected reply rom/);
+  assert.deepEqual(port.sent.map((m) => m.id), [1, 2, 3, 4, 5]);
 });
 
 test("a crashed ROM worker rejects every pending request", async () => {
   const port = new FakePort(() => null);
   const client = new RomClient(() => port);
-  const pending = [client.openCached(), client.clear()];
+  const pending = [client.openCached(), client.discard("copy")];
   port.crash("SyntaxError: bad module");
   for (const request of pending) {
     await assert.rejects(request, (error) => error instanceof RomError && error.stage === "worker" && /bad module/.test(error.message));

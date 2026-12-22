@@ -1,26 +1,35 @@
 export const ROM_SLICE_BYTES = 8 << 20;
 export const MAX_ROM_BYTES = 512 << 20;
-export const ROM_CACHE_FILE = "dqmj1-rom.nds";
 
-export type RomStage = "request" | "read" | "digest" | "storage";
+export type RomStage = "request" | "read" | "digest" | "storage" | "integrity";
 
 export type RomRequest =
   | { readonly id: number; readonly kind: "open_file"; readonly file: Blob }
   | { readonly id: number; readonly kind: "open_cached" }
-  | { readonly id: number; readonly kind: "clear" };
+  | { readonly id: number; readonly kind: "keep"; readonly file: Blob }
+  | { readonly id: number; readonly kind: "verify" | "discard"; readonly name: string };
 
 export type RomReply =
-  | {
-      readonly id: number;
-      readonly kind: "rom";
-      readonly bytes: ArrayBuffer;
-      readonly sha256: string;
-      readonly source: "file" | "cache";
-      readonly storageError: string | null;
-    }
-  | { readonly id: number; readonly kind: "empty" }
-  | { readonly id: number; readonly kind: "cleared" }
+  | { readonly id: number; readonly kind: "rom"; readonly bytes: ArrayBuffer; readonly name: string | null }
+  | { readonly id: number; readonly kind: "digest"; readonly sha256: string; readonly storageError: string | null }
+  | { readonly id: number; readonly kind: "empty" | "discarded" }
   | { readonly id: number; readonly kind: "error"; readonly stage: RomStage; readonly detail: string };
+
+const RECORD_NAME = /^dqmj1-rom-(\d{1,9})-([0-9a-f]{64})\.nds$/;
+
+export interface RomRecord {
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export function recordName({ size, sha256 }: RomRecord): string {
+  return `dqmj1-rom-${size}-${sha256}.nds`;
+}
+
+export function parseRecordName(name: string): RomRecord | null {
+  const [, size, sha256] = RECORD_NAME.exec(name) ?? [];
+  return size === undefined || sha256 === undefined ? null : { size: Number(size), sha256 };
+}
 
 export function requestId(value: unknown): number | null {
   if (typeof value !== "object" || value === null) return null;
@@ -30,9 +39,10 @@ export function requestId(value: unknown): number | null {
 
 export function isRomRequest(value: unknown): value is RomRequest {
   if (requestId(value) === null) return false;
-  const { kind, file } = value as { kind?: unknown; file?: unknown };
-  if (kind === "open_file") return file instanceof Blob;
-  return kind === "open_cached" || kind === "clear";
+  const { kind, file, name } = value as { kind?: unknown; file?: unknown; name?: unknown };
+  if (kind === "open_file" || kind === "keep") return file instanceof Blob;
+  if (kind === "verify" || kind === "discard") return typeof name === "string" && parseRecordName(name) !== null;
+  return kind === "open_cached";
 }
 
 export class RomFault extends Error {

@@ -2,8 +2,11 @@ import { describe, type RomReply, type RomRequest, type RomStage } from "./rom-p
 
 export interface LoadedRom {
   readonly bytes: Uint8Array;
+  readonly name: string | null;
+}
+
+export interface RomDigest {
   readonly sha256: string;
-  readonly source: "file" | "cache";
   readonly storageError: string | null;
 }
 
@@ -21,7 +24,10 @@ interface Pending {
   reject: (error: RomError) => void;
 }
 
-type RequestBody = { kind: "open_file"; file: Blob } | { kind: "open_cached" } | { kind: "clear" };
+type RequestBody =
+  | { kind: "open_file" | "keep"; file: Blob }
+  | { kind: "open_cached" }
+  | { kind: "verify" | "discard"; name: string };
 
 export interface RomPort {
   postMessage(message: RomRequest): void;
@@ -33,6 +39,10 @@ export interface RomPort {
 function errorDetail(event: Event): string {
   const message: unknown = Reflect.get(event, "message");
   return typeof message === "string" && message ? message : "worker error";
+}
+
+function unexpected(reply: RomReply): RomError {
+  return new RomError("worker", `unexpected reply ${reply.kind}`);
 }
 
 export class RomClient {
@@ -62,19 +72,27 @@ export class RomClient {
     return reply.kind === "empty" ? null : this.expectRom(reply);
   }
 
-  async clear(): Promise<void> {
-    const reply = await this.request({ kind: "clear" });
-    if (reply.kind !== "cleared") throw new RomError("worker", `unexpected reply ${reply.kind}`);
+  async keep(file: Blob): Promise<RomDigest> {
+    return this.expectDigest(await this.request({ kind: "keep", file }));
+  }
+
+  async verify(name: string): Promise<RomDigest> {
+    return this.expectDigest(await this.request({ kind: "verify", name }));
+  }
+
+  async discard(name: string): Promise<void> {
+    const reply = await this.request({ kind: "discard", name });
+    if (reply.kind !== "discarded") throw unexpected(reply);
   }
 
   private expectRom(reply: RomReply): LoadedRom {
-    if (reply.kind !== "rom") throw new RomError("worker", `unexpected reply ${reply.kind}`);
-    return {
-      bytes: new Uint8Array(reply.bytes),
-      sha256: reply.sha256,
-      source: reply.source,
-      storageError: reply.storageError,
-    };
+    if (reply.kind !== "rom") throw unexpected(reply);
+    return { bytes: new Uint8Array(reply.bytes), name: reply.name };
+  }
+
+  private expectDigest(reply: RomReply): RomDigest {
+    if (reply.kind !== "digest") throw unexpected(reply);
+    return { sha256: reply.sha256, storageError: reply.storageError };
   }
 
   private async request(body: RequestBody): Promise<RomReply> {
