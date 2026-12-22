@@ -34,6 +34,16 @@ test("a language link opens the same page in the other language", async ({ page,
   }
 });
 
+test("the foot of a portal page stays in the column of its text", async ({ page, site }) => {
+  serveStatus(site);
+  await page.goto(`${site.origin}/fr/status`);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const [text, foot] = await Promise.all(["main h1", "footer nav"].map((selector) => page.locator(selector).boundingBox()));
+    expect(foot.x).toBe(text.x);
+  }
+});
+
 test("the game asks for a ROM in the language of its address", async ({ page, site }) => {
   for (const { prefix, prompt } of LANGUAGES) {
     await page.goto(`${site.origin}${prefix}/`);
