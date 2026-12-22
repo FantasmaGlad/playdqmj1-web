@@ -43,7 +43,7 @@ test("the page publishes its interface only once the display is ready", async ({
   expect(await page.evaluate(() => typeof window.playdqmj1)).toBe("undefined");
   await page.evaluate(() => window.giveAdapter());
   await game.ready();
-  expect((await game.snapshot()).gpu_backend).toBe("BrowserWebGpu");
+  expect((await game.snapshot()).gpu_backend).toBe("webgpu");
 });
 
 test("the diagnostics drawn by the engine reach the page", async ({ game, page, rom }) => {
@@ -54,7 +54,7 @@ test("the diagnostics drawn by the engine reach the page", async ({ game, page, 
   const dark = await corner();
   await page.keyboard.press("F3");
   await expect.poll(async () => (await corner()).equals(dark)).toBe(false);
-  expect(await game.snapshot()).toMatchObject({ gpu_backend: "BrowserWebGpu" });
+  expect(await game.snapshot()).toMatchObject({ gpu_backend: "webgpu" });
 });
 
 test("the bottom screen and its keyboard come back after the popup reloads", async ({ game, rom }) => {
@@ -119,15 +119,57 @@ test("a blocked popup refuses Dual Window and keeps the mode", async ({ game, pa
   await expect(game.error).toHaveText("Dual Window needs pop-ups to be allowed for this site");
 });
 
-test("a bottom screen blocked at a visit is explained over the game", async ({ game, page, rom }) => {
+test("a stored bottom screen that the browser blocks is explained at the first gesture", async ({ game, page, rom }) => {
   await game.storeBeforeVisit({ [recordName(rom)]: rom });
-  await page.evaluate(() => localStorage.setItem("playdqmj1.settings.v0", JSON.stringify({ display_mode: "dual_window" })));
+  await page.evaluate(() => localStorage.setItem("playdqmj1.settings", "display_mode=dual_window\n"));
   await page.addInitScript(() => { window.open = () => null; });
   await game.open();
   await expect(game.panel).toBeHidden();
-  await expect(game.notice).toBeVisible();
+  await expect(game.notice).toBeHidden();
+  await page.mouse.click(300, 300);
   await expect(game.notice).toHaveText("Dual Window needs pop-ups to be allowed for this site");
   expect(await displayMode(game)).toBe("adaptive");
+});
+
+test("a stored bottom screen opens at the first gesture of a visit", async ({ game, page, rom }) => {
+  await game.storeBeforeVisit({ [recordName(rom)]: rom });
+  await page.evaluate(() => localStorage.setItem("playdqmj1.settings", "display_mode=dual_window\n"));
+  await game.open();
+  await expect(game.panel).toBeHidden();
+  const opened = page.waitForEvent("popup");
+  await page.mouse.click(300, 300);
+  const popup = await opened;
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  expect(await displayMode(game)).toBe("dual_window");
+  await expect(game.error).toHaveText("");
+});
+
+test("a reloaded game takes back its bottom screen at the first gesture", async ({ game, page, rom }) => {
+  const popup = await openDual(game, rom);
+  await game.kept(rom);
+  await popup.evaluate(() => { document.title = "left"; });
+  await page.reload();
+  await expect(game.panel).toBeHidden();
+  await page.mouse.click(300, 300);
+  await expect(async () => {
+    expect(await popup.title()).not.toBe("left");
+    expect(await boundToEngine(popup)).toBe(true);
+  }).toPass();
+  await expect(game.error).toHaveText("");
+});
+
+test("the engine opens the file chooser of the page from its shortcut and from its menu", async ({ game, page, rom }) => {
+  let choosers = 0;
+  page.on("filechooser", () => { choosers += 1; });
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  await page.keyboard.press("Control+KeyO");
+  await expect.poll(() => choosers).toBe(1);
+  await page.keyboard.press("Escape");
+  for (let row = 0; row < 4; row += 1) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => choosers).toBe(2);
 });
 
 test("Dual Window is refused on a WebGL display and the engine keeps running", async ({ game, page, rom }) => {
@@ -135,9 +177,9 @@ test("Dual Window is refused on a WebGL display and the engine keeps running", a
   await game.open();
   await game.choose(rom);
   await expect(game.panel).toBeHidden();
-  expect((await game.snapshot()).gpu_backend).toBe("Gl");
+  expect((await game.snapshot()).gpu_backend).toBe("webgl2");
   expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
-  await expect(game.notice).toHaveText("Dual Window needs WebGPU, the display uses Gl");
+  await expect(game.notice).toHaveText("Dual Window needs WebGPU, the display uses webgl2");
   await game.advances();
 });
 
@@ -149,7 +191,7 @@ test("settings survive a reload and an unknown value is ignored", async ({ game,
   await page.reload();
   await game.ready();
   expect(await game.snapshot()).toMatchObject({ quality_preset: "classic", display_mode: "split_screen" });
-  await page.evaluate(() => localStorage.setItem("playdqmj1.settings.v0", '{"quality_preset":"cinema","vsync_mode":"unlocked"}'));
+  await page.evaluate(() => localStorage.setItem("playdqmj1.settings", "quality_preset=cinema\nvsync_mode=unlocked\n"));
   await page.reload();
   await game.ready();
   expect(await game.snapshot()).toMatchObject({ quality_preset: "ultra", vsync_mode: "unlocked", display_mode: "adaptive" });

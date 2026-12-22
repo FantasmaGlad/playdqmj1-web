@@ -8,7 +8,6 @@ import {
   type DebugSnapshot,
   type DisplayModeId,
   type GpuSummary,
-  SETTING_IDS,
   type SettingId,
   type Settings,
   type UiEvent,
@@ -23,7 +22,8 @@ import type { StatusView } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
 
 const DUAL: DisplayModeId = "dual_window";
-const DUAL_BACKEND = "BrowserWebGpu";
+const SINGLE: DisplayModeId = "adaptive";
+const DUAL_BACKEND: GpuSummary["backend"] = "webgpu";
 
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
@@ -34,6 +34,7 @@ export interface ShellParts {
   readonly audio: AudioAssets;
   readonly settings: SettingsStore;
   readonly text: ShellText;
+  chooseRom(): void;
 }
 
 export class Shell implements KeyTarget, BridgeHost {
@@ -44,7 +45,7 @@ export class Shell implements KeyTarget, BridgeHost {
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
   private lastCpuMs = 0;
-  private backend: string | null = null;
+  private backend: GpuSummary["backend"] | null = null;
   private displayMode: DisplayModeId;
 
   constructor(
@@ -56,14 +57,15 @@ export class Shell implements KeyTarget, BridgeHost {
     this.sizer = new CanvasSizer(parts.canvas, view);
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
-      closed: () => void this.setSetting("display_mode", "adaptive"),
+      closed: () => void this.setSetting("display_mode", SINGLE),
       failed: (message, cause = "") => this.status.fail("display", message, { cause }),
     }, parts.text);
-    this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
+    this.audio = new AudioOutput(parts.audio, this.session, {
       failed: (message, cause) => this.status.fail("audio", message, { cause }),
       working: () => this.status.resolve("audio"),
       log: (message) => view.console.warn(message),
     });
+    this.session.restore_preferences(parts.settings.read());
     this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
   }
@@ -73,8 +75,6 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   async start(): Promise<void> {
-    const stored = this.parts.settings.read();
-    this.restore(stored, SETTING_IDS.filter((id) => id !== "display_mode"));
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     try {
@@ -83,7 +83,6 @@ export class Shell implements KeyTarget, BridgeHost {
     } catch (error) {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
-    this.restore(stored, ["display_mode"]);
     bindKeyboard(this.view, this);
     this.loop.start();
     this.parts.loader.attach(this.session);
@@ -93,13 +92,19 @@ export class Shell implements KeyTarget, BridgeHost {
     return this.parts.loader.open(file);
   }
 
-  keyDown(code: string): void {
-    const json = this.session.key_down(code);
-    if (json !== undefined) this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
+  keyDown(code: string, repeat: boolean, command: boolean): boolean {
+    const json = this.session.key_down(code, repeat, command);
+    if (json === undefined) return false;
+    this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
+    return true;
   }
 
   keyUp(code: string): void {
     this.session.key_up(code);
+  }
+
+  focusLost(): void {
+    this.session.focus_lost();
   }
 
   capturesKeys(): boolean {
@@ -108,6 +113,7 @@ export class Shell implements KeyTarget, BridgeHost {
 
   gesture(): void {
     this.audio.resume();
+    if (this.displayMode === DUAL && !this.dual.isOpen && !this.openDual()) this.showSingle();
   }
 
   settings(): Settings {
@@ -116,16 +122,13 @@ export class Shell implements KeyTarget, BridgeHost {
 
   setSetting(setting: SettingId, value: string): boolean {
     const applied = this.applySetting(setting, value);
-    if (applied) this.parts.settings.write(this.settings());
+    if (applied) this.parts.settings.write(this.session.preferences());
     return applied;
   }
 
   private applySetting(setting: SettingId, value: string): boolean {
     if (setting === "display_mode" && value === DUAL && !this.openDual()) return false;
-    const applied =
-      setting === "display_mode" ? this.session.set_display_mode(value)
-      : setting === "quality_preset" ? this.session.set_quality(value)
-      : this.session.set_vsync(value);
+    const applied = this.session.set_setting(setting, value);
     if (applied && setting === "display_mode") this.displayChanged();
     return applied;
   }
@@ -151,6 +154,10 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private handle(event: UiEvent): void {
+    if (event.event === "open_rom") {
+      this.chooseRom();
+      return;
+    }
     if (event.event === "copy_snapshot") {
       this.view.navigator.clipboard.writeText(JSON.stringify(event.snapshot)).then(
         () => this.status.say("copied"),
@@ -160,15 +167,16 @@ export class Shell implements KeyTarget, BridgeHost {
     }
     if (event.setting === "display_mode") {
       if (event.value !== DUAL || this.openDual()) this.displayChanged();
-      else this.session.set_display_mode(this.displayMode);
+      else this.session.set_setting("display_mode", this.displayMode);
     }
-    this.parts.settings.write(this.settings());
+    this.parts.settings.write(this.session.preferences());
   }
 
-  private restore(stored: Partial<Settings>, ids: readonly SettingId[]): void {
-    for (const id of ids) {
-      const value = stored[id];
-      if (value !== undefined && !this.applySetting(id, value)) this.view.console.warn(`Stored ${id} ${value} was refused`);
+  private chooseRom(): void {
+    try {
+      this.parts.chooseRom();
+    } catch (error) {
+      this.status.say("chooser_refused", { cause: describe(error) });
     }
   }
 
@@ -177,6 +185,11 @@ export class Shell implements KeyTarget, BridgeHost {
     if (this.backend === null) this.status.fail("display", "dual_needs_gpu");
     else this.status.fail("display", "dual_needs_webgpu", { backend: this.backend });
     return false;
+  }
+
+  private showSingle(): void {
+    this.session.set_setting("display_mode", SINGLE);
+    this.displayMode = SINGLE;
   }
 
   private displayChanged(): void {

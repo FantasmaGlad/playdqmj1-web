@@ -2,13 +2,12 @@ declare module "playdqmj1-wasm" {
   export class AudioMessage {
     free(): void;
     tag(): number;
-    rom_start(): number;
-    rom_end(): number;
     take_payload(): Uint8Array;
   }
   export class PlayDqmj1Session {
     constructor(instance_id: number);
     free(): void;
+    static max_rom_bytes(): number;
     version(): string;
     load_rom(rom: Uint8Array): string;
     is_rom_ready(): boolean;
@@ -21,17 +20,19 @@ declare module "playdqmj1-wasm" {
     sequence_name(index: number): string | undefined;
     select_sequence(index: number): boolean;
     next_audio_command(): AudioMessage | undefined;
-    report_audio(words: Uint32Array | number[]): boolean;
+    replay_audio(): void;
+    report_audio(words: Uint32Array | number[], latency_seconds?: number | null): boolean;
     clear_audio_report(): void;
-    set_display_mode(mode: string): boolean;
-    set_quality(preset: string): boolean;
-    set_vsync(mode: string): boolean;
+    set_setting(setting: string, value: string): boolean;
     settings_json(): string;
+    preferences(): string;
+    restore_preferences(text: string): void;
     resize(width: number, height: number, dpi_scale: number): void;
     resize_secondary(width: number, height: number): void;
     tick_frame(dt_ms: number, cpu_ms: number): boolean;
-    key_down(code: string): string | undefined;
+    key_down(code: string, repeat: boolean, command: boolean): string | undefined;
     key_up(code: string): void;
+    focus_lost(): void;
     is_f3_visible(): boolean;
     is_menu_open(): boolean;
     debug_snapshot_json(): string;

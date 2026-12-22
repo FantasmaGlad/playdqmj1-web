@@ -10,7 +10,7 @@ export const ENGINE_FILES = {
   "playdqmj1-worklet": "playdqmj1_worklet.js",
   "playdqmj1-wasm-binary": "playdqmj1_wasm_bg.wasm",
   "playdqmj1-worklet-binary": "playdqmj1_worklet_bg.wasm",
-  "playdqmj1-contract": "contract-v0.schema.json",
+  "playdqmj1-contract": "contract-v1.schema.json",
 };
 export const ENGINE_TYPINGS = {
   "playdqmj1-wasm": "playdqmj1_wasm.d.ts",

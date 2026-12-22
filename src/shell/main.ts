@@ -48,7 +48,11 @@ function audioAssets(view: Window & typeof globalThis): AudioAssets {
   };
 }
 
-function openRoms(view: Window & typeof globalThis, status: StatusView, validator: ContractValidator): RomLoader {
+function openRoms(
+  view: Window & typeof globalThis,
+  status: StatusView,
+  validator: ContractValidator,
+): Pick<ShellParts, "loader" | "chooseRom"> {
   const events = romStatus(status, (message) => view.console.info(message));
   const stoppedCopy = new StoppedCopy(() => view.localStorage, (message) => view.console.warn(message));
   const loader = new RomLoader(RomClient.ofWorker(ROM_WORKER_URL), validator, view.navigator.storage, stoppedCopy, events);
@@ -58,18 +62,18 @@ function openRoms(view: Window & typeof globalThis, status: StatusView, validato
     status.resolve("held_rom");
     void loader.retry().then((mounted) => { if (!mounted) input.focus(); });
   });
-  bindRomInputs(view, input, (file) => void loader.open(file));
-  return loader;
+  const chooseRom = bindRomInputs(view, input, (file) => void loader.open(file));
+  return { loader, chooseRom };
 }
 
 async function startEngine(
   view: Window & typeof globalThis,
-  parts: Pick<ShellParts, "status" | "validator" | "loader" | "text">,
+  parts: Pick<ShellParts, "status" | "validator" | "loader" | "chooseRom" | "text">,
 ): Promise<void> {
   await init({ module_or_path: view.fetch(wasmUrl) });
   const canvas = element(view.document, "screen", HTMLCanvasElement);
   const session = new PlayDqmj1Session(0);
-  const settings = new SettingsStore(() => view.localStorage, parts.validator, (message) => view.console.warn(message));
+  const settings = new SettingsStore(() => view.localStorage, (message) => view.console.warn(message));
   const shell = new Shell({ ...parts, session, canvas, settings, audio: audioAssets(view) }, view);
   await shell.start();
   installBridge(view, shell);
@@ -81,9 +85,9 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
   status.say("loading_engine");
   try {
     const validator = new ContractValidator(schema);
-    const loader = openRoms(view, status, validator);
-    await startEngine(view, { status, validator, loader, text }).catch((error: unknown) => {
-      loader.engineLost();
+    const roms = openRoms(view, status, validator);
+    await startEngine(view, { status, validator, text, ...roms }).catch((error: unknown) => {
+      roms.loader.engineLost();
       throw error;
     });
   } catch (error) {
