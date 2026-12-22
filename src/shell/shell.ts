@@ -2,7 +2,7 @@ import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
 import { AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
-import type { ContractValidator, DebugSnapshot, SettingId, Settings, UiEvent } from "./contract.js";
+import type { ContractValidator, DebugSnapshot, DisplayModeId, GpuSummary, SettingId, Settings, UiEvent } from "./contract.js";
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
@@ -10,6 +10,9 @@ import type { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import type { StatusView } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
+
+const DUAL: DisplayModeId = "dual_window";
+const DUAL_BACKEND = "BrowserWebGpu";
 
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
@@ -29,7 +32,8 @@ export class Shell implements KeyTarget, BridgeHost {
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
   private lastCpuMs = 0;
-  private displayed = false;
+  private backend: string | null = null;
+  private displayMode: DisplayModeId;
 
   constructor(
     private readonly parts: ShellParts,
@@ -44,6 +48,7 @@ export class Shell implements KeyTarget, BridgeHost {
       report: (message) => this.status.say(message),
     });
     this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => parts.loader.bytes, (message) => this.status.say(message));
+    this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.status.fail("engine", `Engine stopped: ${describe(error)}`));
   }
 
@@ -55,8 +60,8 @@ export class Shell implements KeyTarget, BridgeHost {
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     try {
-      await this.session.probe_gpu_for_canvas(this.parts.canvas);
-      this.displayed = true;
+      const summary = await this.session.probe_gpu_for_canvas(this.parts.canvas);
+      this.backend = this.parts.validator.parse<GpuSummary>("gpu_summary", summary).backend;
     } catch (error) {
       this.status.fail("gpu", `GPU unavailable: ${describe(error)}`);
     }
@@ -91,11 +96,12 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   setSetting(setting: SettingId, value: string): boolean {
+    if (setting === "display_mode" && value === DUAL && !this.openDual()) return false;
     const applied =
       setting === "display_mode" ? this.session.set_display_mode(value)
       : setting === "quality_preset" ? this.session.set_quality(value)
       : this.session.set_vsync(value);
-    if (applied && setting === "display_mode") this.displayChanged(value);
+    if (applied && setting === "display_mode") this.displayChanged();
     return applied;
   }
 
@@ -111,7 +117,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.audio.pump();
     this.session.tick_frame(dt, this.lastCpuMs);
     this.lastCpuMs = performance.now() - start;
-    this.status.play(this.displayed && this.session.is_rom_ready());
+    this.status.play(this.backend !== null && this.session.is_rom_ready());
   }
 
   private handle(event: UiEvent): void {
@@ -121,19 +127,25 @@ export class Shell implements KeyTarget, BridgeHost {
         (error: unknown) => this.status.say(`Copy failed: ${describe(error)}`),
       );
     } else if (event.setting === "display_mode") {
-      this.displayChanged(event.value);
+      if (event.value === DUAL && !this.openDual()) this.session.set_display_mode(this.displayMode);
+      this.displayChanged();
     }
   }
 
-  private displayChanged(value: string): void {
-    if (value !== "dual_window") {
-      if (this.dual.isOpen) this.dual.close();
-    } else if (!this.dual.open()) {
-      this.session.set_display_mode("adaptive");
-    }
+  private openDual(): boolean {
+    if (this.backend === DUAL_BACKEND) return this.dual.open();
+    this.status.say(`Dual Window needs WebGPU, the display uses ${this.backend ?? "no GPU"}`);
+    return false;
+  }
+
+  private displayChanged(): void {
+    this.displayMode = this.settings().display_mode;
+    if (this.displayMode !== DUAL) this.dual.close();
   }
 
   private dualClosed(): void {
-    if (this.settings().display_mode === "dual_window") this.session.set_display_mode("adaptive");
+    if (this.settings().display_mode !== DUAL) return;
+    this.session.set_display_mode("adaptive");
+    this.displayChanged();
   }
 }

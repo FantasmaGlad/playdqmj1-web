@@ -59,3 +59,32 @@ export class FakeWindow extends EventTarget {
     for (const callback of this.timers.splice(0)) callback?.();
   }
 }
+
+class FakeCanvas extends FakeElement {
+  width = 0;
+  height = 0;
+}
+
+export class FakePopup extends EventTarget {
+  HTMLCanvasElement = FakeCanvas;
+  ResizeObserver = FakeResizeObserver;
+  devicePixelRatio = 1;
+  closed = false;
+  location = { pathname: "/secondary.html" };
+
+  constructor() {
+    super();
+    this.reload();
+  }
+
+  reload() {
+    const canvas = new FakeCanvas();
+    this.document = { readyState: "complete", getElementById: () => canvas, canvas };
+  }
+
+  focus() {}
+
+  close() {
+    this.closed = true;
+  }
+}

@@ -20,6 +20,7 @@ const CANVAS_ID = "bottom-screen";
 
 export class DualWindow {
   private popup: (Window & typeof globalThis) | null = null;
+  private page: Document | null = null;
   private sizer: CanvasSizer | null = null;
 
   constructor(
@@ -27,10 +28,6 @@ export class DualWindow {
     private readonly opener: Window,
     private readonly events: DualWindowEvents,
   ) {}
-
-  get isOpen(): boolean {
-    return this.popup !== null;
-  }
 
   open(): boolean {
     if (this.popup && !this.popup.closed) {
@@ -48,8 +45,9 @@ export class DualWindow {
 
   close(): void {
     const popup = this.popup;
+    if (!popup) return;
     this.release();
-    popup?.close();
+    popup.close();
   }
 
   frame(): void {
@@ -60,7 +58,8 @@ export class DualWindow {
       this.events.closed();
       return;
     }
-    if (!this.sizer) this.attach(popup);
+    if (this.page && this.page !== popup.document) this.detach();
+    if (!this.page) this.attach(popup);
     const size = this.sizer?.take();
     if (size) this.surface.resize_secondary(size.width, size.height);
   }
@@ -77,6 +76,7 @@ export class DualWindow {
     try {
       this.surface.attach_secondary_canvas(canvas);
       this.sizer = sizer;
+      this.page = popup.document;
       this.events.attached(popup);
     } catch (error) {
       sizer.disconnect();
@@ -91,9 +91,14 @@ export class DualWindow {
   }
 
   private release(): void {
+    this.popup = null;
+    this.detach();
+  }
+
+  private detach(): void {
     this.sizer?.disconnect();
     this.sizer = null;
-    this.popup = null;
+    this.page = null;
     this.surface.detach_secondary_canvas();
   }
 }
