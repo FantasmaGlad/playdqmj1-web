@@ -18,6 +18,14 @@ const POPUP_URL = "/secondary.html";
 const POPUP_FEATURES = "popup,width=512,height=384";
 const CANVAS_ID = "bottom-screen";
 
+function reachablePage(popup: Window): Document | null {
+  try {
+    return popup.document;
+  } catch {
+    return null;
+  }
+}
+
 export class DualWindow {
   private popup: (Window & typeof globalThis) | null = null;
   private page: Document | null = null;
@@ -58,15 +66,16 @@ export class DualWindow {
       this.events.closed();
       return;
     }
-    if (this.page && this.page !== popup.document) this.detach();
-    if (!this.page) this.attach(popup);
+    const page = reachablePage(popup);
+    if (this.page && this.page !== page) this.detach();
+    if (page && !this.page) this.attach(popup, page);
     const size = this.sizer?.take();
     if (size) this.surface.resize_secondary(size.width, size.height);
   }
 
-  private attach(popup: Window & typeof globalThis): void {
-    if (popup.location.pathname !== POPUP_URL || popup.document.readyState !== "complete") return;
-    const canvas = popup.document.getElementById(CANVAS_ID);
+  private attach(popup: Window & typeof globalThis, page: Document): void {
+    if (popup.location.pathname !== POPUP_URL || page.readyState !== "complete") return;
+    const canvas = page.getElementById(CANVAS_ID);
     if (!(canvas instanceof popup.HTMLCanvasElement)) {
       this.fail("Dual Window page has no bottom screen canvas");
       return;
@@ -76,7 +85,7 @@ export class DualWindow {
     try {
       this.surface.attach_secondary_canvas(canvas);
       this.sizer = sizer;
-      this.page = popup.document;
+      this.page = page;
       this.events.attached(popup);
     } catch (error) {
       sizer.disconnect();

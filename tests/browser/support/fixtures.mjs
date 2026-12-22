@@ -41,6 +41,12 @@ export class GamePage {
     return this.page.evaluate(() => window.playdqmj1.snapshot());
   }
 
+  async advances() {
+    const frame = async () => (await this.snapshot()).frame_index;
+    const before = await frame();
+    await expect.poll(frame).toBeGreaterThan(before);
+  }
+
   setSetting(id, value) {
     return this.page.evaluate(([setting, choice]) => window.playdqmj1.setSetting(setting, choice), [id, value]);
   }

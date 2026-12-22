@@ -16,22 +16,76 @@ async function dual() {
 function forward(session, popup) {
   const keys = [];
   session.key_down = (code) => { keys.push(code); };
-  popup.dispatchEvent(Object.assign(new Event("keydown"), { code: "KeyC" }));
+  popup.press("KeyC");
   return keys;
 }
 
 test("reloading the popup attaches its new canvas", async () => {
   const { view, session, popup } = await dual();
-  const first = popup.document.canvas;
+  const first = popup.page.canvas;
   popup.reload();
-  popup.document.readyState = "loading";
+  popup.page.document.readyState = "loading";
   view.frame(32);
   assert.deepEqual(session.secondary, [first, null]);
-  popup.document.readyState = "complete";
+  popup.page.document.readyState = "complete";
   view.frame(48);
   view.frame(64);
-  assert.deepEqual(session.secondary, [first, null, popup.document.canvas]);
-  assert.ok(forward(session, popup).length > 0);
+  assert.deepEqual(session.secondary, [first, null, popup.page.canvas]);
+  assert.deepEqual(forward(session, popup), ["KeyC"]);
+});
+
+test("the game keeps running while the popup is unreachable and takes it back once readable", async () => {
+  const { view, session, dom, shell, popup } = await dual();
+  const first = popup.page.canvas;
+  popup.foreign = true;
+  for (const now of [32, 48]) view.frame(now);
+  assert.deepEqual(session.secondary, [first, null]);
+  assert.equal(session.frames.length, 3);
+  assert.equal(dom.error.textContent, "");
+  assert.equal(dom.panel.hidden, true);
+  assert.equal(shell.settings().display_mode, "dual_window");
+  popup.reload();
+  popup.foreign = false;
+  view.frame(64);
+  assert.deepEqual(session.secondary, [first, null, popup.page.canvas]);
+  assert.deepEqual(forward(session, popup), ["KeyC"]);
+});
+
+test("a popup cut off by the browser returns the game to one window for the next visits", async () => {
+  const { view, session, dom, shell, storage, popup } = await dual();
+  popup.foreign = true;
+  view.frame(32);
+  popup.closed = true;
+  view.frame(48);
+  view.frame(64);
+  assert.equal(shell.settings().display_mode, "adaptive");
+  assert.equal(storage.document.display_mode, "adaptive");
+  assert.equal(session.frames.length, 4);
+  assert.equal(dom.error.textContent, "");
+});
+
+test("the canvas has its real size when the engine receives it", async () => {
+  const { session } = await dual();
+  assert.deepEqual(session.secondarySize, [10, 10]);
+});
+
+test("a bottom screen the engine refuses closes the popup and names its cause", async () => {
+  const mounted = mountShell(cached);
+  await mounted.start();
+  const popup = mounted.view.popup = new FakePopup();
+  mounted.session.attach_secondary_canvas = () => { throw new Error("no surface"); };
+  mounted.shell.setSetting("display_mode", "dual_window");
+  mounted.view.frame(16);
+  assert.equal(popup.closed, true);
+  assert.equal(mounted.shell.settings().display_mode, "adaptive");
+  assert.equal(mounted.dom.status.textContent, "Dual Window surface failed: no surface");
+});
+
+test("choosing Dual Window again brings its popup to the front", async () => {
+  const { shell, popup } = await dual();
+  assert.equal(popup.focused, false);
+  assert.equal(shell.setSetting("display_mode", "dual_window"), true);
+  assert.equal(popup.focused, true);
 });
 
 test("a blocked popup refuses the setting and keeps the current mode", async () => {

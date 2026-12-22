@@ -3,6 +3,7 @@ export class FakeSession {
   generation = 0;
   frames = [];
   secondary = [];
+  secondarySize = null;
   settings = { display_mode: "adaptive", quality_preset: "ultra", vsync_mode: "auto" };
   gpu = async () => JSON.stringify({ backend: "BrowserWebGpu", adapter: "" });
 
@@ -12,6 +13,7 @@ export class FakeSession {
 
   attach_secondary_canvas(canvas) {
     this.secondary.push(canvas);
+    this.secondarySize = [canvas.width, canvas.height];
     return true;
   }
 

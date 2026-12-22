@@ -1,14 +1,5 @@
 import { expect, test } from "./support/fixtures.mjs";
 
-async function openDual(game, rom) {
-  await game.open();
-  await game.choose(rom);
-  await expect(game.panel).toBeHidden();
-  const opened = game.page.waitForEvent("popup");
-  expect(await game.setSetting("display_mode", "dual_window")).toBe(true);
-  return opened;
-}
-
 const UNTOUCHED_CANVAS_WIDTH = 300;
 
 function boundToEngine(popup) {
@@ -18,13 +9,27 @@ function boundToEngine(popup) {
   }, UNTOUCHED_CANVAS_WIDTH);
 }
 
+async function openBottomScreen(game) {
+  const opened = game.page.waitForEvent("popup");
+  expect(await game.setSetting("display_mode", "dual_window")).toBe(true);
+  const popup = await opened;
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  return popup;
+}
+
+async function openDual(game, rom) {
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  return openBottomScreen(game);
+}
+
 function displayMode(game) {
   return game.page.evaluate(() => window.playdqmj1.settings().display_mode);
 }
 
 test("the bottom screen and its keyboard come back after the popup reloads", async ({ game, rom }) => {
   const popup = await openDual(game, rom);
-  await expect.poll(() => boundToEngine(popup)).toBe(true);
   await popup.reload();
   await expect.poll(() => boundToEngine(popup)).toBe(true);
   expect(await displayMode(game)).toBe("dual_window");
@@ -34,10 +39,46 @@ test("the bottom screen and its keyboard come back after the popup reloads", asy
 
 test("closing the popup returns to the adaptive layout", async ({ game, rom }) => {
   const popup = await openDual(game, rom);
-  await expect.poll(() => boundToEngine(popup)).toBe(true);
   await popup.close();
   await expect.poll(() => displayMode(game)).toBe("adaptive");
 });
+
+const BOTTOM_SCREEN = "**/secondary.html";
+const CUTS = {
+  "loses the network": async ({ popup, context }) => {
+    await context.setOffline(true);
+    await Promise.allSettled([popup.reload()]);
+    return () => context.setOffline(false);
+  },
+  "is refused by the server": async ({ popup, context }) => {
+    await context.route(BOTTOM_SCREEN, (route) => route.abort("connectionrefused"));
+    await Promise.allSettled([popup.reload()]);
+    return () => context.unroute(BOTTOM_SCREEN);
+  },
+  "gets an error page without isolation headers": async ({ popup, context }) => {
+    await context.route(BOTTOM_SCREEN, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "bad gateway" }));
+    await popup.reload();
+    return () => context.unroute(BOTTOM_SCREEN);
+  },
+  "leaves for another origin": async ({ popup, site }) => {
+    await popup.goto(`${site.origin.replace("127.0.0.1", "localhost")}/status`);
+    return () => {};
+  },
+};
+
+for (const [event, cut] of Object.entries(CUTS)) {
+  test(`the game keeps running when the bottom screen ${event}`, async ({ game, rom, context, site }) => {
+    const popup = await openDual(game, rom);
+    const mend = await cut({ popup, context, site });
+    await game.advances();
+    await expect(game.error).toHaveText("");
+    await expect(game.panel).toBeHidden();
+    await mend();
+    await game.setSetting("display_mode", "adaptive");
+    await openBottomScreen(game);
+    await game.advances();
+  });
+}
 
 test("a blocked popup refuses Dual Window and keeps the mode", async ({ game, page }) => {
   await page.addInitScript(() => { window.open = () => null; });
@@ -56,8 +97,7 @@ test("Dual Window is refused on a WebGL display and the engine keeps running", a
   await expect(game.panel).toBeHidden();
   expect((await game.snapshot()).gpu_backend).toBe("Gl");
   expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
-  const before = (await game.snapshot()).frame_index;
-  await expect.poll(async () => (await game.snapshot()).frame_index).toBeGreaterThan(before);
+  await game.advances();
 });
 
 test("settings survive a reload and an unknown value is ignored", async ({ game, page }) => {

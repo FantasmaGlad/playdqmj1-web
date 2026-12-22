@@ -48,7 +48,7 @@ export class FakeWindow extends EventTarget {
   }
 
   open() {
-    return this.popup;
+    return this.popup?.window ?? null;
   }
 
   frame(now) {
@@ -65,24 +65,44 @@ class FakeCanvas extends FakeElement {
   height = 0;
 }
 
-export class FakePopup extends EventTarget {
+class FakePopupPage extends EventTarget {
   HTMLCanvasElement = FakeCanvas;
   ResizeObserver = FakeResizeObserver;
   devicePixelRatio = 1;
-  closed = false;
   location = { pathname: "/secondary.html" };
+  canvas = new FakeCanvas();
+  document = { readyState: "complete", getElementById: () => this.canvas };
+}
 
-  constructor() {
-    super();
-    this.reload();
+const CROSS_ORIGIN_PROPERTIES = new Set(["closed", "close", "focus"]);
+
+export class FakePopup {
+  closed = false;
+  focused = false;
+  foreign = false;
+  page = new FakePopupPage();
+  window = new Proxy(this, { get: (popup, property) => popup.read(property) });
+
+  read(property) {
+    if (CROSS_ORIGIN_PROPERTIES.has(property)) return this[property];
+    if (this.foreign) {
+      throw new DOMException(`Blocked a frame from accessing "${String(property)}" of a cross-origin frame.`, "SecurityError");
+    }
+    const value = this.page[property];
+    return property in EventTarget.prototype ? value.bind(this.page) : value;
   }
 
   reload() {
-    const canvas = new FakeCanvas();
-    this.document = { readyState: "complete", getElementById: () => canvas, canvas };
+    this.page = new FakePopupPage();
   }
 
-  focus() {}
+  press(code) {
+    this.page.dispatchEvent(Object.assign(new Event("keydown"), { code }));
+  }
+
+  focus() {
+    this.focused = true;
+  }
 
   close() {
     this.closed = true;
