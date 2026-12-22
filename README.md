@@ -23,15 +23,15 @@
 
 ## Install
 
-Build the site with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
+Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds one archive with both domains. Its notes give the commands that check the signature, the checksum and the provenance. On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
+
+From source, with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
 
 ```sh
 scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
 pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
-
-The archive holds the pages, their security headers and `SHA256SUMS`. [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) serves the pages next to the PvP server.
 
 No game data is included: players open their own ROM, which stays on their device.
 
