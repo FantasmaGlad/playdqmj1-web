@@ -90,6 +90,19 @@ test("a ROM that does not fit is played, reported and leaves the stored one alon
   await game.kept(rom);
 });
 
+test("a browser without file storage explains it and still plays a ROM", async ({ game, rom, site }) => {
+  site.prepend(/rom-worker.*\.js$/, `navigator.storage.getDirectory = async () => {
+    throw new DOMException("Security error when calling GetDirectory", "SecurityError");
+  };`);
+  await game.open();
+  await expect(game.error).toContainText("This browser does not let the page keep files");
+  await expect(game.error).not.toContainText("The stored ROM");
+  await expect(game.status).toHaveText(PROMPT);
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  await expect(game.notice).toContainText("ROM not kept for the next visit.");
+});
+
 test("a truncated copy is removed with its cause", async ({ game, rom }) => {
   await game.storeBeforeVisit({ [recordName(rom)]: rom.subarray(0, 4096) });
   await game.open();

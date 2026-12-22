@@ -26,6 +26,7 @@ function reset(...stored) {
   opfs.longestWrite = Infinity;
   opfs.stopWritesAt = Infinity;
   opfs.beforeRead = async () => {};
+  opfs.denied = false;
   for (const bytes of stored) opfs.put(nameOf(bytes), bytes);
 }
 
@@ -233,6 +234,15 @@ test("a file larger than the quota the browser announces is refused before any w
   opfs.quota = 30 << 20;
   opfs.put(PART, good);
   assert.equal((await ask({ id: 2, kind: "keep", file: new Blob([good]) })).storageError, null);
+});
+
+test("a browser that denies file storage is told apart from a failure of the storage", async () => {
+  reset(good);
+  opfs.denied = true;
+  const opened = await ask({ kind: "open_cached" });
+  assert.deepEqual([opened.kind, opened.stage, opened.detail], ["error", "storage access", "SecurityError: denied by the browser"]);
+  const kept = await ask({ kind: "keep", file: new Blob([other]) });
+  assert.deepEqual([kept.kind, kept.storageError], ["digest", "SecurityError: denied by the browser"]);
 });
 
 test("discarding a copy is idempotent and a copy in use is reported", async () => {

@@ -14,10 +14,12 @@ export class FakeOpfs {
   longestWrite = Infinity;
   stopWritesAt = Infinity;
   beforeRead = async () => {};
+  denied = false;
   clock = 0;
   kind = "directory";
 
   async getDirectory() {
+    if (this.denied) throw new DOMException("denied by the browser", "SecurityError");
     return this;
   }
 

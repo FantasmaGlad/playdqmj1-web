@@ -1,7 +1,7 @@
 export const ROM_SLICE_BYTES = 8 << 20;
 export const MAX_ROM_BYTES = 512 << 20;
 
-export type RomStage = "request" | "read" | "digest" | "storage" | "integrity";
+export type RomStage = "request" | "read" | "digest" | "storage access" | "storage" | "integrity";
 
 export type RomRequest =
   | { readonly id: number; readonly kind: "open_file"; readonly file: Blob }

@@ -27,6 +27,7 @@ interface RomSource {
 
 type Outcome = "mounted" | "failed" | "superseded";
 
+const NO_STORAGE = "This browser does not let the page keep files, so the ROM has to be opened at each visit.";
 const NOT_RUNNING = "The ROM was not opened because the engine is not running. Reload the page, then open it again.";
 
 export class RomLoader {
@@ -100,7 +101,8 @@ export class RomLoader {
     try {
       rom = await source.read();
     } catch (error) {
-      return fail(source.unreadable, error);
+      const denied = error instanceof RomError && error.stage === "storage access";
+      return fail(denied ? NO_STORAGE : source.unreadable, error);
     }
     const engine = await this.engine;
     if (turn !== this.turn) return "superseded";

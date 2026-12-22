@@ -1,6 +1,6 @@
 import { isStorageError, type MovableFileHandle, type SyncAccessHandle, type SyncFileHandle, tolerate } from "./opfs.js";
 import { digest, readBlob } from "./rom-bytes.js";
-import { isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, UNRECORDED_COPY } from "./rom-protocol.js";
+import { describe, isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, UNRECORDED_COPY } from "./rom-protocol.js";
 import { recordCopy } from "./unrecorded-copy.js";
 
 const PART_FILE = "dqmj1-rom.part";
@@ -79,7 +79,7 @@ export class RomCache {
   constructor(private readonly storage: StorageManager) {}
 
   async open(): Promise<CachedRom | null> {
-    const root = await this.storage.getDirectory();
+    const root = await this.directory();
     await removeUnlessInUse(root, PART_FILE);
     try {
       return await newestCopy(root);
@@ -90,7 +90,7 @@ export class RomCache {
   }
 
   async verify(name: string): Promise<string> {
-    const root = await this.storage.getDirectory();
+    const root = await this.directory();
     if (name === UNRECORDED_COPY) return recordCopy(root);
     const file = await (await root.getFileHandle(name)).getFile();
     const sha256 = await digest(await readBlob(file));
@@ -102,7 +102,7 @@ export class RomCache {
   }
 
   async keep(bytes: Uint8Array, sha256: string): Promise<void> {
-    const root = await this.storage.getDirectory();
+    const root = await this.directory();
     const name = recordName({ size: bytes.length, sha256 });
     const present = (await storedFiles(root)).some((stored) => stored.name === name && stored.file.size === bytes.length);
     if (!present) {
@@ -116,7 +116,15 @@ export class RomCache {
   }
 
   async discard(name: string): Promise<void> {
-    await remove(await this.storage.getDirectory(), name);
+    await remove(await this.directory(), name);
+  }
+
+  private async directory(): Promise<FileSystemDirectoryHandle> {
+    try {
+      return await this.storage.getDirectory();
+    } catch (error) {
+      throw new RomFault("storage access", describe(error));
+    }
   }
 
   private async requireSpace(size: number): Promise<void> {

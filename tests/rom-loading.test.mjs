@@ -153,7 +153,7 @@ test("a refused file is neither kept nor mounted", async () => {
   assert.match(said.at(-2), /^selected: The engine refused the selected file\. .*header crc/);
 });
 
-test("absent, unreadable, refused and damaged stored copies give distinct messages", async () => {
+test("absent, denied, unreadable, refused and damaged stored copies give distinct messages", async () => {
   const restore = async (answer) => {
     const said = [];
     await attached(new RomClient(() => new FakePort(answer)), fakeEngine(), said).restore();
@@ -163,6 +163,9 @@ test("absent, unreadable, refused and damaged stored copies give distinct messag
   const detail = "the stored copy has 5 of 9 bytes and was removed";
   assert.deepEqual(await restore(({ id }) => ({ id, kind: "empty" })), ["prompt"]);
   assert.match((await restore(({ id }) => ({ id, kind: "error", stage: "integrity", detail }))).at(-2), /^stored: The stored ROM could not be read\. .*5 of 9 bytes/);
+  const denied = await restore(({ id }) => ({ id, kind: "error", stage: "storage access", detail: "SecurityError" }));
+  assert.match(denied[0], /^stored: This browser does not let the page keep files, .*SecurityError$/);
+  assert.equal(denied[1], "prompt");
   assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: "copy" } : { id, kind: "discarded" }))).at(-2), /^stored: The engine refused the stored ROM, which was removed\. .*header crc/);
   assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [5]), name: "copy" } : { id, kind: "error", stage: "integrity", detail }))).at(-2), /^stored: The stored ROM is damaged\./);
 });
