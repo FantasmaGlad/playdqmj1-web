@@ -11,7 +11,13 @@ function romReply(id, bytes) {
 }
 
 function events(said = []) {
-  return { report: (message) => said.push(message), log: (message) => said.push(message) };
+  return {
+    progress: (message) => said.push(message),
+    absent: () => said.push("absent"),
+    mounted: ({ files }) => said.push(`mounted ${files}`),
+    failed: (message, stored) => said.push(`${stored ? "stored" : "selected"}: ${message}`),
+    log: (message) => said.push(message),
+  };
 }
 
 const storage = { persist: async () => true };
@@ -45,7 +51,7 @@ test("a worker that fails before the first request rejects every later request",
 
 test("a worker that cannot be created rejects requests instead of throwing", async () => {
   const client = new RomClient(() => { throw new Error("blocked"); });
-  await assert.rejects(client.openCached(), /ROM worker failed: Error: blocked/);
+  await assert.rejects(client.openCached(), /ROM worker failed: blocked/);
 });
 
 test("restarting after a failure creates one worker and ignores the failed one", async () => {
@@ -136,7 +142,21 @@ test("a refused file is neither kept nor mounted", async () => {
   assert.equal(await loader.open(new Blob(["rom"])), false);
   assert.deepEqual(port.sent.map((m) => m.kind), ["open_file"]);
   assert.equal(loader.bytes, null);
-  assert.match(said.at(-1), /header crc/);
+  assert.match(said.at(-1), /^selected: The engine refused the selected file\. .*header crc/);
+});
+
+test("absent, unreadable, refused and damaged stored copies give distinct messages", async () => {
+  const restore = async (answer) => {
+    const said = [];
+    await new RomLoader(new RomClient(() => new FakePort(answer)), fakeEngine(), validator, storage, events(said)).restore();
+    await nextTurn();
+    return said.at(-1);
+  };
+  const detail = "the stored copy has 5 of 9 bytes and was removed";
+  assert.equal(await restore(({ id }) => ({ id, kind: "empty" })), "absent");
+  assert.match(await restore(({ id }) => ({ id, kind: "error", stage: "integrity", detail })), /^stored: The stored ROM could not be read\. .*5 of 9 bytes/);
+  assert.match(await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: "copy" } : { id, kind: "discarded" })), /^stored: The engine refused the stored ROM, which was removed\. .*header crc/);
+  assert.match(await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [5]), name: "copy" } : { id, kind: "error", stage: "integrity", detail })), /^stored: The stored ROM is damaged\./);
 });
 
 test("a stored copy is verified after it is mounted and discarded when the engine refuses it", async () => {
@@ -156,5 +176,5 @@ test("persistence is not requested when the ROM could not be stored", async () =
   assert.equal(await loader.open(new Blob(["rom"])), true);
   await nextTurn();
   assert.equal(asked, 0);
-  assert.match(said.at(-1), /not kept for the next visit: 200 MiB needed/);
+  assert.match(said.at(-1), /not kept for the next visit\. ROM storage failed: 200 MiB needed/);
 });

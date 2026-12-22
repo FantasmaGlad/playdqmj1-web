@@ -65,6 +65,6 @@ export function hex(bytes: Uint8Array): string {
 }
 
 export function describe(error: unknown): string {
-  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  if (error instanceof Error) return error.name === "Error" ? error.message : `${error.name}: ${error.message}`;
   return String(error);
 }

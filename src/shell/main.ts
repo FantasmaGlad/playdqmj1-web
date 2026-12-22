@@ -8,6 +8,7 @@ import { ContractValidator } from "./contract.js";
 import { RomClient } from "./rom-client.js";
 import { describe } from "./rom-protocol.js";
 import { Shell, type ShellDom } from "./shell.js";
+import { type StatusDom, StatusView } from "./status-view.js";
 
 function element<T extends HTMLElement>(doc: Document, id: string, kind: new () => T): T {
   const found = doc.getElementById(id);
@@ -15,19 +16,25 @@ function element<T extends HTMLElement>(doc: Document, id: string, kind: new () 
   return found;
 }
 
-function queryDom(doc: Document): ShellDom {
+function shellDom(doc: Document): ShellDom {
   return {
     canvas: element(doc, "screen", HTMLCanvasElement),
-    panel: element(doc, "panel", HTMLElement),
-    status: element(doc, "status", HTMLElement),
-    notice: element(doc, "notice", HTMLElement),
     romInput: element(doc, "rom-input", HTMLInputElement),
   };
 }
 
+function statusDom(doc: Document): StatusDom {
+  return {
+    panel: element(doc, "panel", HTMLElement),
+    status: element(doc, "status", HTMLElement),
+    error: element(doc, "error", HTMLElement),
+    reload: element(doc, "reload", HTMLButtonElement),
+    notice: element(doc, "notice", HTMLElement),
+  };
+}
+
 async function boot(view: Window & typeof globalThis): Promise<void> {
-  const dom = queryDom(view.document);
-  dom.status.textContent = "Loading engine";
+  const status = new StatusView(statusDom(view.document), view);
   try {
     const roms = RomClient.ofWorker(ROM_WORKER_URL);
     const [, worklet] = await Promise.all([
@@ -36,12 +43,11 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
     ]);
     const validator = new ContractValidator(schema);
     const session = new PlayDqmj1Session(0);
-    const shell = new Shell({ session, dom, roms, validator, worklet, workletUrl: AUDIO_WORKLET_URL }, view);
+    const shell = new Shell({ session, dom: shellDom(view.document), status, roms, validator, worklet, workletUrl: AUDIO_WORKLET_URL }, view);
     installBridge(view, shell);
     await shell.start();
   } catch (error) {
-    dom.status.textContent = `Engine failed to start: ${describe(error)}`;
-    view.console.error(error);
+    status.fail("engine", `Engine failed to start: ${describe(error)}`);
   }
 }
 

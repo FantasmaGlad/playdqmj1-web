@@ -41,13 +41,9 @@ class RomService {
   private async keep(id: number, file: Blob): Promise<RomReply> {
     const bytes = await readBlob(file);
     const sha256 = await digest(bytes);
-    const storageError = await this.cache.keep(bytes, sha256).then(() => null, faultDetail);
+    const storageError = await this.cache.keep(bytes, sha256).then(() => null, describe);
     return { id, kind: "digest", sha256, storageError };
   }
-}
-
-function faultDetail(error: unknown): string {
-  return error instanceof RomFault ? error.message : describe(error);
 }
 
 function listen(service: RomService): void {
@@ -63,7 +59,7 @@ function listen(service: RomService): void {
       (reply) => scope.postMessage(reply, reply.kind === "rom" ? [reply.bytes] : []),
       (error: unknown) => {
         const stage = error instanceof RomFault ? error.stage : "storage";
-        scope.postMessage({ id: request.id, kind: "error", stage, detail: faultDetail(error) }, []);
+        scope.postMessage({ id: request.id, kind: "error", stage, detail: describe(error) }, []);
       },
     );
   });
