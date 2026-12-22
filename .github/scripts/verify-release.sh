@@ -35,11 +35,14 @@ check_attestation() {
 }
 
 check_package() {
-  local package
+  local package listed found
   package=$(mktemp -d)
   trap 'rm -rf "$package"' RETURN
   tar --extract --zstd --file "$directory/$archive" --directory "$package"
   (cd "$package" && sha256sum --check --quiet --strict SHA256SUMS) || fail "$archive holds a file that differs from its SHA256SUMS"
+  listed=$(cut -c 67- "$package/SHA256SUMS" | sort)
+  found=$(find "$package" -mindepth 1 ! -type d ! -path "$package/SHA256SUMS" -printf '%P\n' | sort)
+  diff <(echo "$listed") <(echo "$found") >&2 || fail "$archive holds a file that its SHA256SUMS does not name"
   jq -e --arg version "${tag#v}" --arg commit "$commit" '.version == $version and .commit == $commit' \
     "$package/version.json" > /dev/null || fail "version.json does not describe ${tag#v} at $commit"
   jq -e --arg version "${tag#v}+${commit:0:7}" '.version == $version' "$package/site/version.json" > /dev/null \
