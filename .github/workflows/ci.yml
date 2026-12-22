@@ -55,14 +55,16 @@ jobs:
       - run: pnpm run build
         env:
           PLAYDQMJ1_WASM_DIR: ${{ runner.temp }}/engine
-      - name: Compare two static builds
-        env:
-          PLAYDQMJ1_WASM_DIR: ${{ runner.temp }}/engine
+      - name: Compare builds from two directories
         run: |
           set -euo pipefail
-          cp -R dist "$RUNNER_TEMP/first"
-          pnpm run build
-          diff -r "$RUNNER_TEMP/first" dist
+          second=$(mktemp -d)
+          git clone --quiet . "$second/nested/site"
+          cp -R "$RUNNER_TEMP/engine" "$second/modules"
+          export PLAYDQMJ1_WASM_DIR="$second/modules"
+          pnpm --dir "$second/nested/site" install --frozen-lockfile
+          pnpm --dir "$second/nested/site" run build
+          diff -r "$second/nested/site/dist" dist
 
   workflow-lint:
     name: workflow-lint
