@@ -10,11 +10,12 @@ import test from "node:test";
 import { INDEXNOW_PROOF, writeCrawlFiles } from "../scripts/crawl.mjs";
 import { ADDRESSES } from "../src/pages/index.ts";
 
-async function announce(t, status) {
+async function announce(t, status, headers = {}) {
   const received = [];
   const server = createServer(async (request, response) => {
-    received.push({ method: request.method, body: JSON.parse((await request.toArray()).join("")) });
-    response.writeHead(status).end();
+    const body = (await request.toArray()).join("");
+    received.push({ method: request.method, body: body && JSON.parse(body) });
+    response.writeHead(status, headers).end();
   }).listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -35,6 +36,13 @@ test("every address of the site is announced once with the key that the site pub
   writeCrawlFiles(out);
   assert.match(INDEXNOW_PROOF, /^[0-9a-f]{32}$/);
   assert.equal(readFileSync(join(out, `${INDEXNOW_PROOF}.txt`), "utf8"), INDEXNOW_PROOF);
+});
+
+test("an announcement sent elsewhere is a failure and reaches nobody else", async (t) => {
+  const { code, output, received } = await announce(t, 302, { location: "/moved" });
+  assert.equal(code, 1);
+  assert.match(output, /^FAILED /);
+  assert.deepEqual(received.map(({ method }) => method), ["POST"]);
 });
 
 test("a refused announcement is a failure that says why", async (t) => {

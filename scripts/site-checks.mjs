@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
+import { ADDRESSES, MISSING_PAGE } from "../src/pages/index.ts";
 import { cacheControl, NOT_CACHED } from "./cache-rules.mjs";
 import { filesUnder } from "./file-tree.mjs";
 import { probe } from "./http-probe.mjs";
@@ -17,16 +18,21 @@ const TYPES = {
   ".xml": /^(application|text)\/xml\b/,
 };
 const SECURITY_CONTACT = ".well-known/security.txt";
-const MISSING_PAGE = "404.html";
 const ABSENT_ASSET = "/assets/absent-00000000.js";
 const EDGE_NOT_CACHED = new Set([undefined, "BYPASS", "DYNAMIC", "MISS"]);
 const MIN_CONTACT_DAYS = 30;
 const DAY_MS = 86_400_000;
+const LISTED = new Set(ADDRESSES.map((address) => new URL(address).pathname));
+
+function addressOf(name) {
+  const path = `/${name.replace(/(^|\/)index\.html$/, "")}`;
+  return LISTED.has(`${path}/`) ? `${path}/` : path;
+}
 
 function servedFiles(root) {
   const files = filesUnder(root).filter((file) => !/\.(br|gz)$/.test(file) && relative(root, file) !== MISSING_PAGE);
   return files.map((file) => {
-    const path = `/${relative(root, file).replace(/(^|\/)index\.html$/, "")}`;
+    const path = addressOf(relative(root, file));
     const type = TYPES[extname(file)];
     if (!type) throw new Error(`${file}: no content type is known for this file`);
     return {
