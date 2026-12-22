@@ -37,6 +37,8 @@ pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
 
+Once the site is installed, `node scripts/announce.mjs <site directory>` gives its addresses to the search engines.
+
 No game data is included: players open their own ROM, which stays on their device.
 
 ## Security
