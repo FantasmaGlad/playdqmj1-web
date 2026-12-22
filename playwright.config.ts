@@ -1,10 +1,12 @@
 import { defineConfig } from "@playwright/test";
 
+const CI = process.env["CI"] !== undefined;
+
 export default defineConfig({
   testDir: "tests/browser",
   outputDir: "build/browser-results",
   timeout: 30_000,
-  forbidOnly: process.env["CI"] !== undefined,
+  forbidOnly: CI,
   retries: 0,
   reporter: "list",
   projects: [
@@ -16,7 +18,10 @@ export default defineConfig({
       name: "firefox",
       use: {
         browserName: "firefox",
-        launchOptions: { firefoxUserPrefs: { "dom.webgpu.enabled": true, "gfx.webgpu.ignore-blocklist": true } },
+        headless: !CI,
+        launchOptions: {
+          firefoxUserPrefs: { "dom.webgpu.enabled": true, "gfx.webgpu.ignore-blocklist": true, "webgl.force-enabled": true },
+        },
       },
     },
   ],
