@@ -1,6 +1,14 @@
 import { defineConfig } from "@playwright/test";
 
 const CI = process.env["CI"] !== undefined;
+const SOFTWARE_GPU = [
+  "--enable-unsafe-webgpu",
+  "--enable-unsafe-swiftshader",
+  "--enable-features=Vulkan",
+  "--use-webgpu-adapter=swiftshader",
+  "--use-vulkan=swiftshader",
+  "--use-angle=swiftshader",
+];
 
 export default defineConfig({
   testDir: "tests/browser",
@@ -12,7 +20,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      use: { browserName: "chromium", launchOptions: { args: ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-unsafe-swiftshader"] } },
+      use: { browserName: "chromium", launchOptions: { args: SOFTWARE_GPU } },
     },
     {
       name: "firefox",

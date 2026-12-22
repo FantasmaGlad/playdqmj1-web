@@ -28,6 +28,17 @@ function displayMode(game) {
   return game.page.evaluate(() => window.playdqmj1.settings().display_mode);
 }
 
+test("the diagnostics drawn by the engine reach the page", async ({ game, page, rom }) => {
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  const corner = () => page.screenshot({ clip: { x: 0, y: 0, width: 600, height: 140 } });
+  const dark = await corner();
+  await page.keyboard.press("F3");
+  await expect.poll(async () => (await corner()).equals(dark)).toBe(false);
+  expect(await game.snapshot()).toMatchObject({ gpu_backend: "BrowserWebGpu" });
+});
+
 test("the bottom screen and its keyboard come back after the popup reloads", async ({ game, rom }) => {
   const popup = await openDual(game, rom);
   await popup.reload();
