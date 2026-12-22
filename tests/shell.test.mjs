@@ -66,6 +66,29 @@ test("the validator names the definition and path of each violation", () => {
   assert.throws(() => validator.parse("item", "{"), /item: invalid JSON/);
 });
 
+test("the validator refuses schemas it cannot enforce", () => {
+  const refused = [
+    [{ type: "integer", maximum: 3 }, /unsupported schema keyword maximum/],
+    [{ type: "object", properties: { size: { type: "array", items: { type: "string", format: "uri" } } } }, /a\.size\[\]: unsupported schema keyword format/],
+    [{ $ref: "#/$defs/b", type: "string" }, /unsupported schema keywords \$ref\+type/],
+    [{ type: "object", additionalProperties: { type: "string" } }, /unsupported schema for additionalProperties/],
+    [{ $ref: "#/$defs/missing" }, /unresolved/],
+    [{ $ref: "#/$defs/c" }, /unsupported reference chain/],
+  ];
+  const others = { b: { type: "string" }, c: { $ref: "#/$defs/b" } };
+  for (const [a, message] of refused) {
+    assert.throws(() => new ContractValidator({ $defs: { a, ...others } }), (error) => error instanceof ContractError && message.test(error.message));
+  }
+});
+
+test("inherited property names do not escape additionalProperties", () => {
+  const validator = new ContractValidator({ $defs: { closed: { type: "object", properties: {}, additionalProperties: false } } });
+  for (const key of ["constructor", "toString", "extra"]) {
+    assert.throws(() => validator.validate("closed", { [key]: 1 }), (error) => error.message === `closed: unexpected ${key}`);
+  }
+  assert.throws(() => validator.validate("constructor", {}), /unknown definition/);
+});
+
 test("the client contract schema validates engine documents when the module is available", (t) => {
   const dir = process.env.PLAYDQMJ1_WASM_DIR;
   const file = dir ? join(dir, "contract-v0.schema.json") : "";

@@ -1,7 +1,6 @@
 export type DisplayModeId = "adaptive" | "classic_ds" | "split_screen" | "dual_window";
 export type QualityPresetId = "ultra" | "high" | "classic";
 export type VsyncModeId = "auto" | "unlocked";
-export type SettingId = "display_mode" | "quality_preset" | "vsync_mode";
 
 export interface Settings {
   display_mode: DisplayModeId;
@@ -9,11 +8,18 @@ export interface Settings {
   vsync_mode: VsyncModeId;
 }
 
+export type SettingId = keyof Settings;
+
 export interface RomSummary {
   region: "eur" | "usa" | "jpn";
   game_code: string;
   files: number;
   sequences: number;
+}
+
+export interface GpuSummary {
+  backend: string;
+  adapter: string;
 }
 
 export type DebugSnapshot = Readonly<Record<string, unknown>> & {
@@ -44,6 +50,11 @@ export interface SchemaNode {
   readonly oneOf?: readonly SchemaNode[];
 }
 
+const KEYWORDS: ReadonlySet<string> = new Set<keyof SchemaNode>([
+  "$ref", "type", "enum", "pattern", "minimum", "items", "minItems", "maxItems",
+  "properties", "required", "additionalProperties", "oneOf",
+]);
+
 export interface ContractSchema {
   readonly $defs: Readonly<Record<string, SchemaNode>>;
 }
@@ -71,13 +82,37 @@ function typeMatches(expected: JsonType, actual: JsonType): boolean {
   return expected === actual || (expected === "number" && actual === "integer");
 }
 
+function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 export class ContractValidator {
-  constructor(private readonly schema: ContractSchema) {}
+  constructor(private readonly schema: ContractSchema) {
+    for (const [definition, node] of Object.entries(schema.$defs)) this.audit(definition, node, "");
+  }
 
   validate(definition: string, value: unknown): void {
-    const node = this.schema.$defs[definition];
+    const node = own(this.schema.$defs, definition);
     if (!node) throw new ContractError(definition, "", "unknown definition");
     this.check(definition, node, value, "");
+  }
+
+  private audit(definition: string, node: SchemaNode, path: string): void {
+    const keywords = Object.keys(node);
+    const unknown = keywords.find((keyword) => !KEYWORDS.has(keyword));
+    if (unknown !== undefined) throw new ContractError(definition, path, `unsupported schema keyword ${unknown}`);
+    if ((node.$ref !== undefined || node.oneOf) && keywords.length > 1) {
+      throw new ContractError(definition, path, `unsupported schema keywords ${keywords.join("+")}`);
+    }
+    if (typeof node.additionalProperties === "object") {
+      throw new ContractError(definition, path, "unsupported schema for additionalProperties");
+    }
+    if (this.resolve(definition, node, path).$ref !== undefined && node.$ref !== undefined) {
+      throw new ContractError(definition, path, `unsupported reference chain from ${node.$ref}`);
+    }
+    if (node.items) this.audit(definition, node.items, `${path}[]`);
+    node.oneOf?.forEach((branch, index) => this.audit(definition, branch, `${path}|${index}`));
+    for (const [key, child] of Object.entries(node.properties ?? {})) this.audit(definition, child, `${path}.${key}`);
   }
 
   parse<T>(definition: string, json: string): T {
@@ -94,7 +129,7 @@ export class ContractValidator {
   private resolve(definition: string, node: SchemaNode, path: string): SchemaNode {
     if (node.$ref === undefined) return node;
     const name = node.$ref.startsWith("#/$defs/") ? node.$ref.slice(8) : "";
-    const target = this.schema.$defs[name];
+    const target = own(this.schema.$defs, name);
     if (!target) throw new ContractError(definition, path, `unresolved ${node.$ref}`);
     return target;
   }
@@ -148,7 +183,7 @@ export class ContractValidator {
       if (!Object.hasOwn(value, key)) fail(`missing ${key}`);
     }
     for (const [key, item] of Object.entries(value)) {
-      const child = properties[key];
+      const child = own(properties, key);
       if (child) this.check(definition, child, item, `${path}.${key}`);
       else if (node.additionalProperties === false) fail(`unexpected ${key}`);
     }
