@@ -2,26 +2,20 @@ import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
 import { AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
-import type { ContractValidator, DebugSnapshot, RomSummary, SettingId, Settings, UiEvent } from "./contract.js";
+import type { ContractValidator, DebugSnapshot, SettingId, Settings, UiEvent } from "./contract.js";
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
-import type { RomClient } from "./rom-client.js";
-import { RomLoader } from "./rom-loader.js";
+import type { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import type { StatusView } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
 
-export interface ShellDom {
-  readonly canvas: HTMLCanvasElement;
-  readonly romInput: HTMLInputElement;
-}
-
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
-  readonly dom: ShellDom;
+  readonly canvas: HTMLCanvasElement;
   readonly status: StatusView;
-  readonly roms: RomClient;
+  readonly loader: RomLoader;
   readonly validator: ContractValidator;
   readonly worklet: WebAssembly.Module;
   readonly workletUrl: string;
@@ -29,11 +23,9 @@ export interface ShellParts {
 
 export class Shell implements KeyTarget, BridgeHost {
   private readonly session: PlayDqmj1Session;
-  private readonly dom: ShellDom;
   private readonly status: StatusView;
   private readonly sizer: CanvasSizer;
   private readonly dual: DualWindow;
-  private readonly loader: RomLoader;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
   private lastCpuMs = 0;
@@ -44,22 +36,14 @@ export class Shell implements KeyTarget, BridgeHost {
     private readonly view: Window & typeof globalThis,
   ) {
     this.session = parts.session;
-    this.dom = parts.dom;
     this.status = parts.status;
-    this.sizer = new CanvasSizer(this.dom.canvas, view);
+    this.sizer = new CanvasSizer(parts.canvas, view);
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => this.dualClosed(),
       report: (message) => this.status.say(message),
     });
-    this.loader = new RomLoader(parts.roms, this.session, parts.validator, view.navigator.storage, {
-      progress: (message) => this.status.say(message),
-      absent: () => this.askForRom(),
-      mounted: (summary) => this.mounted(summary),
-      failed: (message, stored) => this.romFailed(message, stored),
-      log: (message) => view.console.info(message),
-    });
-    this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => this.loader.bytes, (message) => this.status.say(message));
+    this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => parts.loader.bytes, (message) => this.status.say(message));
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.status.fail("engine", `Engine stopped: ${describe(error)}`));
   }
 
@@ -71,19 +55,18 @@ export class Shell implements KeyTarget, BridgeHost {
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     try {
-      await this.session.probe_gpu_for_canvas(this.dom.canvas);
+      await this.session.probe_gpu_for_canvas(this.parts.canvas);
       this.displayed = true;
     } catch (error) {
       this.status.fail("gpu", `GPU unavailable: ${describe(error)}`);
     }
     bindKeyboard(this.view, this);
-    this.bindRomInputs();
     this.loop.start();
-    await this.loader.restore();
+    this.parts.loader.attach(this.session);
   }
 
   loadRom(file: Blob): Promise<boolean> {
-    return this.loader.open(file);
+    return this.parts.loader.open(file);
   }
 
   keyDown(code: string): void {
@@ -131,20 +114,6 @@ export class Shell implements KeyTarget, BridgeHost {
     this.status.play(this.displayed && this.session.is_rom_ready());
   }
 
-  private askForRom(): void {
-    this.status.say("Open a Dragon Quest Monsters: Joker ROM to start");
-  }
-
-  private romFailed(message: string, stored: boolean): void {
-    this.status.fail(stored ? "stored_rom" : "rom", message);
-    if (stored || !this.loader.bytes) this.askForRom();
-  }
-
-  private mounted({ game_code, files }: RomSummary): void {
-    this.status.resolve("rom", "stored_rom");
-    this.status.say(`Indexing ${game_code} (${files} files)`);
-  }
-
   private handle(event: UiEvent): void {
     if (event.event === "copy_snapshot") {
       this.view.navigator.clipboard.writeText(JSON.stringify(event.snapshot)).then(
@@ -166,18 +135,5 @@ export class Shell implements KeyTarget, BridgeHost {
 
   private dualClosed(): void {
     if (this.settings().display_mode === "dual_window") this.session.set_display_mode("adaptive");
-  }
-
-  private bindRomInputs(): void {
-    this.dom.romInput.addEventListener("change", () => {
-      const file = this.dom.romInput.files?.[0];
-      if (file) void this.loadRom(file);
-    });
-    this.view.addEventListener("dragover", (event) => event.preventDefault());
-    this.view.addEventListener("drop", (event) => {
-      event.preventDefault();
-      const file = event.dataTransfer?.files[0];
-      if (file) void this.loadRom(file);
-    });
   }
 }

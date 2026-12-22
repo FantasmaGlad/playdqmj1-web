@@ -3,6 +3,7 @@ import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { RomClient, RomError } from "../build/js/shell/rom-client.js";
+import { bindRomInputs } from "../build/js/shell/rom-inputs.js";
 import { RomLoader } from "../build/js/shell/rom-loader.js";
 import { FakePort } from "./fakes/port.mjs";
 
@@ -13,7 +14,7 @@ function romReply(id, bytes) {
 function events(said = []) {
   return {
     progress: (message) => said.push(message),
-    absent: () => said.push("absent"),
+    prompt: () => said.push("prompt"),
     mounted: ({ files }) => said.push(`mounted ${files}`),
     failed: (message, stored) => said.push(`${stored ? "stored" : "selected"}: ${message}`),
     log: (message) => said.push(message),
@@ -21,6 +22,12 @@ function events(said = []) {
 }
 
 const storage = { persist: async () => true };
+
+function attached(client, engine, said, persist = storage.persist) {
+  const loader = new RomLoader(client, validator, { persist }, events(said));
+  loader.attach(engine);
+  return loader;
+}
 
 function fakeEngine() {
   const loaded = [];
@@ -76,7 +83,7 @@ test("the last requested ROM wins whatever the order of the replies", async () =
   const port = new FakePort();
   const engine = fakeEngine();
   const said = [];
-  const loader = new RomLoader(new RomClient(() => port), engine, validator, storage, events(said));
+  const loader = attached(new RomClient(() => port), engine, said);
   const first = loader.open(new Blob(["first"]));
   const second = loader.open(new Blob(["second"]));
   port.emit("message", { data: romReply(2, [2]) });
@@ -90,7 +97,7 @@ test("the last requested ROM wins whatever the order of the replies", async () =
 test("the failure of an abandoned request is not reported", async () => {
   const port = new FakePort();
   const said = [];
-  const loader = new RomLoader(new RomClient(() => port), fakeEngine(), validator, storage, events(said));
+  const loader = attached(new RomClient(() => port), fakeEngine(), said);
   const cached = loader.restore();
   const chosen = loader.open(new Blob(["rom"]));
   port.emit("message", { data: { id: 1, kind: "error", stage: "storage", detail: "NotReadableError" } });
@@ -106,7 +113,7 @@ test("opening a file replaces a failed worker", async () => {
     ports.push(new FakePort((message) => (ports.length > 1 ? romReply(message.id, [7]) : null)));
     return ports.at(-1);
   });
-  const loader = new RomLoader(client, fakeEngine(), validator, storage, events());
+  const loader = attached(client, fakeEngine());
   ports[0].crash("404");
   assert.equal(await loader.restore(), false);
   assert.equal(await loader.open(new Blob(["rom"])), true);
@@ -129,7 +136,7 @@ test("a file is kept only after the engine accepts it", async () => {
   const load = engine.load_rom;
   engine.load_rom = (bytes) => { order.push(`load after ${port.sent.map((m) => m.kind)}`); return load(bytes); };
   const persist = async () => { persisted.resolve(port.sent.map((m) => m.kind)); return true; };
-  const loader = new RomLoader(new RomClient(() => port), engine, validator, { persist }, events());
+  const loader = attached(new RomClient(() => port), engine, [], persist);
   assert.equal(await loader.open(new Blob(["rom"])), true);
   assert.deepEqual(await persisted.promise, ["open_file", "keep"]);
   assert.deepEqual(order, ["load after open_file"]);
@@ -138,33 +145,33 @@ test("a file is kept only after the engine accepts it", async () => {
 test("a refused file is neither kept nor mounted", async () => {
   const port = new FakePort(({ id }) => romReply(id, [0]));
   const said = [];
-  const loader = new RomLoader(new RomClient(() => port), fakeEngine(), validator, storage, events(said));
+  const loader = attached(new RomClient(() => port), fakeEngine(), said);
   assert.equal(await loader.open(new Blob(["rom"])), false);
   assert.deepEqual(port.sent.map((m) => m.kind), ["open_file"]);
   assert.equal(loader.bytes, null);
-  assert.match(said.at(-1), /^selected: The engine refused the selected file\. .*header crc/);
+  assert.match(said.at(-2), /^selected: The engine refused the selected file\. .*header crc/);
 });
 
 test("absent, unreadable, refused and damaged stored copies give distinct messages", async () => {
   const restore = async (answer) => {
     const said = [];
-    await new RomLoader(new RomClient(() => new FakePort(answer)), fakeEngine(), validator, storage, events(said)).restore();
+    await attached(new RomClient(() => new FakePort(answer)), fakeEngine(), said).restore();
     await nextTurn();
-    return said.at(-1);
+    return said;
   };
   const detail = "the stored copy has 5 of 9 bytes and was removed";
-  assert.equal(await restore(({ id }) => ({ id, kind: "empty" })), "absent");
-  assert.match(await restore(({ id }) => ({ id, kind: "error", stage: "integrity", detail })), /^stored: The stored ROM could not be read\. .*5 of 9 bytes/);
-  assert.match(await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: "copy" } : { id, kind: "discarded" })), /^stored: The engine refused the stored ROM, which was removed\. .*header crc/);
-  assert.match(await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [5]), name: "copy" } : { id, kind: "error", stage: "integrity", detail })), /^stored: The stored ROM is damaged\./);
+  assert.deepEqual(await restore(({ id }) => ({ id, kind: "empty" })), ["prompt"]);
+  assert.match((await restore(({ id }) => ({ id, kind: "error", stage: "integrity", detail }))).at(-2), /^stored: The stored ROM could not be read\. .*5 of 9 bytes/);
+  assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [0]), name: "copy" } : { id, kind: "discarded" }))).at(-2), /^stored: The engine refused the stored ROM, which was removed\. .*header crc/);
+  assert.match((await restore(({ id, kind }) => (kind === "open_cached" ? { ...romReply(id, [5]), name: "copy" } : { id, kind: "error", stage: "integrity", detail }))).at(-2), /^stored: The stored ROM is damaged\./);
 });
 
 test("a stored copy is verified after it is mounted and discarded when the engine refuses it", async () => {
   const accepted = romPort({ cached: [5] });
-  assert.equal(await new RomLoader(new RomClient(() => accepted), fakeEngine(), validator, storage, events()).restore(), true);
+  assert.equal(await attached(new RomClient(() => accepted), fakeEngine()).restore(), true);
   assert.deepEqual(accepted.sent.map(({ kind, name }) => [kind, name]), [["open_cached", undefined], ["verify", "copy"]]);
   const refused = romPort({ cached: [0] });
-  assert.equal(await new RomLoader(new RomClient(() => refused), fakeEngine(), validator, storage, events()).restore(), false);
+  assert.equal(await attached(new RomClient(() => refused), fakeEngine()).restore(), false);
   assert.deepEqual(refused.sent.map(({ kind, name }) => [kind, name]), [["open_cached", undefined], ["discard", "copy"]]);
 });
 
@@ -172,9 +179,37 @@ test("persistence is not requested when the ROM could not be stored", async () =
   const said = [];
   let asked = 0;
   const persist = async () => { asked += 1; return true; };
-  const loader = new RomLoader(new RomClient(() => romPort({ storageError: "200 MiB needed, 3 MiB available in this browser" })), fakeEngine(), validator, { persist }, events(said));
+  const port = romPort({ storageError: "200 MiB needed, 3 MiB available in this browser" });
+  const loader = attached(new RomClient(() => port), fakeEngine(), said, persist);
   assert.equal(await loader.open(new Blob(["rom"])), true);
   await nextTurn();
   assert.equal(asked, 0);
   assert.match(said.at(-1), /not kept for the next visit\. ROM storage failed: 200 MiB needed/);
+});
+
+test("a ROM read before the engine is ready is mounted once it is", async () => {
+  const engine = fakeEngine();
+  const port = romPort({ cached: [4] });
+  const loader = new RomLoader(new RomClient(() => port), validator, storage, events());
+  const stored = loader.restore();
+  const chosen = loader.open(new Blob(["rom"]));
+  await nextTurn();
+  assert.deepEqual(engine.loaded, []);
+  loader.attach(engine);
+  assert.deepEqual(await Promise.all([stored, chosen]), [false, true]);
+  assert.deepEqual(engine.loaded, [[5]]);
+});
+
+test("a file already chosen when the listeners are bound is opened", () => {
+  const view = new EventTarget();
+  const input = Object.assign(new EventTarget(), { files: ["early.nds"], value: "early.nds" });
+  const opened = [];
+  bindRomInputs(view, input, (file) => opened.push(file));
+  assert.equal(input.value, "");
+  input.files = ["later.nds"];
+  input.dispatchEvent(new Event("change"));
+  const drop = Object.assign(new Event("drop", { cancelable: true }), { dataTransfer: { files: ["dropped.nds"] } });
+  view.dispatchEvent(drop);
+  assert.equal(drop.defaultPrevented, true);
+  assert.deepEqual(opened, ["early.nds", "later.nds", "dropped.nds"]);
 });
