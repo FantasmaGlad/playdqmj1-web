@@ -21,6 +21,13 @@ test("accepted settings are stored and applied at the next visit", async () => {
   assert.equal(duringProbe.vsync_mode, "unlocked");
 });
 
+test("a setting the engine refuses is not stored", async () => {
+  const { shell, start, storage } = mountShell(cached);
+  await start();
+  assert.equal(shell.setSetting("quality_preset", "cinema"), false);
+  assert.equal(storage.document, null);
+});
+
 test("a change made in the engine menu is stored", async () => {
   const { session, shell, start, storage } = mountShell(cached);
   await start();

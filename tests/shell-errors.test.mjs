@@ -26,19 +26,31 @@ test("the panel leaves only when the ROM is displayed", async () => {
   view.frame(16);
   assert.equal(dom.panel.hidden, true);
   assert.equal(dom.error.hidden, true);
+  assert.equal(dom.notice.hidden, true);
 });
 
-test("an unreadable stored ROM keeps its cause beside the prompt", async () => {
-  const { dom, start } = mountShell(({ id }) => ({ id, kind: "error", stage: "storage", detail: "NotReadableError: disk" }));
+function answerTo({ storageError = null, ...replies }) {
+  return (request) => {
+    if (replies[request.kind]) return { id: request.id, ...replies[request.kind] };
+    if (request.kind === "open_file") return { ...cached({ ...request, kind: "open_cached" }), name: null };
+    return request.kind === "keep" ? { ...cached(request), storageError } : cached(request);
+  };
+}
+
+test("an unreadable stored ROM keeps its cause beside the prompt until another opens", async () => {
+  const { view, dom, shell, start } = mountShell(answerTo({
+    open_cached: { kind: "error", stage: "storage", detail: "NotReadableError: disk" },
+  }));
   await start();
   assert.match(dom.error.textContent, /could not be read.*NotReadableError: disk/);
   assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+  assert.equal(await shell.loadRom(new Blob([])), true);
+  view.frame(16);
+  assert.deepEqual([dom.panel.hidden, dom.error.textContent], [true, ""]);
 });
 
 test("a damaged stored ROM is reported over its own game", async () => {
-  const { view, dom, start } = mountShell((request) => (request.kind === "verify"
-    ? { id: request.id, kind: "error", stage: "integrity", detail: "altered" }
-    : cached(request)));
+  const { view, dom, start } = mountShell(answerTo({ verify: { kind: "error", stage: "integrity", detail: "altered" } }));
   await start();
   await nextTurn();
   view.frame(16);
@@ -56,11 +68,8 @@ test("a failure ends the progress line", async () => {
 });
 
 test("an error raised just before the panel leaves is repeated over the game", async () => {
-  const { view, dom, shell, start } = mountShell((request) => {
-    if (request.kind === "open_cached") return empty(request);
-    if (request.kind === "open_file") return { ...cached({ ...request, kind: "open_cached" }), name: null };
-    return { id: request.id, kind: "digest", sha256: "ab", storageError: "QuotaExceededError: full" };
-  });
+  const answers = { open_cached: { kind: "empty" }, storageError: "QuotaExceededError: full" };
+  const { view, dom, shell, start } = mountShell((request) => answerTo(answers)(request));
   await start();
   await shell.loadRom(new Blob([]));
   await nextTurn();
@@ -70,6 +79,10 @@ test("an error raised just before the panel leaves is repeated over the game", a
   assert.equal(dom.panel.hidden, true);
   assert.equal(dom.notice.hidden, false);
   assert.match(dom.notice.textContent, /^ROM not kept for the next visit\. .*full/);
+  answers.storageError = null;
+  await shell.loadRom(new Blob([]));
+  await nextTurn();
+  assert.equal(dom.error.textContent, "");
 });
 
 test("a silent game says why beside its progress, then over the game, until the sound works", async (t) => {
@@ -96,9 +109,8 @@ test("a silent game says why beside its progress, then over the game, until the 
 });
 
 test("a file refused before the game starts is explained over the stored ROM", async () => {
-  const { view, dom, shell, start } = mountShell((request) => (request.kind === "open_file"
-    ? { id: request.id, kind: "rom", bytes: new Uint8Array([0]).buffer, name: null }
-    : cached(request)));
+  const refused = { kind: "rom", bytes: new Uint8Array([0]).buffer, name: null };
+  const { view, dom, shell, start } = mountShell(answerTo({ open_file: refused }));
   const started = start();
   assert.equal(await shell.loadRom(new Blob([])), false);
   await started;
@@ -118,6 +130,16 @@ test("an error is announced over the game once, not again when another is resolv
   status.say("Diagnostics copied");
   status.resolve("storage");
   assert.equal(dom.notice.textContent, "Diagnostics copied");
+});
+
+test("an alert is not written again when nothing changed", () => {
+  const dom = statusDom();
+  const status = new StatusView(dom, new FakeWindow());
+  status.fail("gpu", "GPU unavailable");
+  const written = [];
+  Object.defineProperty(dom.error, "textContent", { set: (text) => written.push(text) });
+  status.resolve("audio");
+  assert.deepEqual(written, []);
 });
 
 test("a notice keeps its whole time when it replaces another", () => {

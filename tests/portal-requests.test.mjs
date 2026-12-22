@@ -26,6 +26,7 @@ test("responses must be valid UTF-8 JSON within the decoded size limit", async (
     const [, options] = fetch.mock.calls.at(-1).arguments;
     assert.equal(options.mode, mode);
     assert.equal(options.credentials, "same-origin");
+    assert.equal(options.signal.aborted, true);
   }
   for (const response of [
     Object.defineProperty(new Response("{}", { headers }), "redirected", { value: true }),
@@ -150,9 +151,28 @@ test("results of another league are never kept after a failure", async (t) => {
   assert.match(message.textContent, /could not be reached/);
 });
 
+test("hiding the page cancels its request, and showing it again asks only for what is missing", async (t) => {
+  const { hide, results } = mount(t, "replays");
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ available: false, items: [], nextCursor: null }));
+  fetch.mock.mockImplementationOnce(() => new Promise(() => {}));
+  await import("../build/js/portal/portal.js?cancelled");
+  await nextTick();
+  const { signal } = fetch.mock.calls[0].arguments[1];
+  assert.equal(signal.aborted, false);
+  hide(true);
+  assert.equal(signal.aborted, true);
+  hide(false);
+  await nextTick();
+  assert.equal(results.children.length, 1);
+  hide(true);
+  hide(false);
+  await nextTick();
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
 test("status refresh pauses while hidden and honors a server cooldown across visibility changes", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
-  const { hide, refresh, results } = mount(t, "status");
+  const { hide, message, refresh, results } = mount(t, "status");
   let round = 0;
   const fetch = t.mock.method(globalThis, "fetch", async (url) => {
     if (url === "/api/v1/status") round += 1;
@@ -172,6 +192,7 @@ test("status refresh pauses while hidden and honors a server cooldown across vis
   t.mock.timers.tick(1);
   await nextTick();
   assert.equal(statusCalls(), 2);
+  assert.equal(message.textContent, "Service unavailable (HTTP 503). Select Refresh to try again.");
   assert.equal(refresh.disabled, false);
   t.mock.timers.tick(29999);
   assert.equal(statusCalls(), 2);
@@ -213,16 +234,37 @@ test("pagination binds the league and cursor, restores focus and restarts on exp
   previous.click();
   await nextTick();
   assert.equal(position.textContent, "Page 1");
+  fetch.mock.mockImplementationOnce(async () => Response.json(page));
+  next.click();
+  await nextTick();
+  assert.equal(position.textContent, "Page 1");
+  assert.match(message.textContent, /do not match the requested league or page/);
   fetch.mock.mockImplementationOnce(async () => new Response("", { status: 409 }));
   next.click();
   await nextTick();
   assert.equal(pager.hidden, true);
   assert.equal(refresh.focused, true);
   assert.match(message.textContent, /first page/);
+  assert.equal(message.attributes["data-error"], "");
   refresh.click();
+  assert.equal("data-error" in message.attributes, false);
   await nextTick();
   assert.equal(fetch.mock.calls.at(-1).arguments[0], "/api/v1/leaderboards?league=vanilla");
   assert.equal(message.textContent, "");
+});
+
+test("a rate limit on the next page disables the pager until it ends", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const { next, previous } = mount(t, "leaderboards");
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(rankedPage(1, "beef")));
+  await import("../build/js/portal/portal.js?limited");
+  await nextTick();
+  fetch.mock.mockImplementationOnce(async () => new Response("", { status: 429, headers: { "Retry-After": "10" } }));
+  next.click();
+  await nextTick();
+  assert.deepEqual([next.disabled, previous.disabled], [true, true]);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual([next.disabled, previous.disabled], [false, true]);
 });
 
 test("manual pages require an explicit refresh after a rate limit", async (t) => {
@@ -282,6 +324,19 @@ test("a refresh keeps the rendered results until new data differs", async (t) =>
   await nextTick();
   assert.equal(results.children[0], shown);
   assert.equal(results.attributes["aria-busy"], "false");
+  fetch.mock.mockImplementationOnce(async () => { throw new TypeError("network"); });
+  refresh.click();
+  await nextTick();
+  const [notice] = results.children;
+  assert.match(notice.textContent, /last successful request/);
+  assert.equal(results.children[1], shown);
+  fetch.mock.mockImplementationOnce(async () => { throw new TypeError("network"); });
+  refresh.click();
+  await nextTick();
+  assert.equal(results.children[0], notice);
+  refresh.click();
+  await nextTick();
+  assert.deepEqual(results.children, [shown]);
 });
 
 function rankedPage(first, nextCursor) {

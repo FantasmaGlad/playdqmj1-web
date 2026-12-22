@@ -1,3 +1,5 @@
+const QUALITIES = ["classic", "high", "ultra"];
+
 export class FakeSession {
   ready = false;
   generation = 0;
@@ -71,6 +73,7 @@ export class FakeSession {
   }
 
   set_quality(preset) {
+    if (!QUALITIES.includes(preset)) return false;
     this.settings.quality_preset = preset;
     return true;
   }

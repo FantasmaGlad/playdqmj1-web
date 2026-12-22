@@ -53,6 +53,13 @@ test("the bytes of a ROM are handed over without a copy", async () => {
   }
 });
 
+test("a file that changes size while it is read is refused", async () => {
+  reset();
+  const file = Object.assign(new Blob([other]), { arrayBuffer: async () => new ArrayBuffer(60) });
+  const reply = await ask({ kind: "open_file", file });
+  assert.deepEqual([reply.kind, reply.stage, reply.detail], ["error", "read", "read 60 of 100 bytes"]);
+});
+
 test("reading a file leaves the stored copy untouched", async () => {
   reset(good);
   const reply = await ask({ id: 1, kind: "open_file", file: new Blob([other]) });
@@ -143,7 +150,7 @@ test("a ROM already stored is not written again, unless its copy is truncated or
   const stored = opfs.files.get(nameOf(good));
   await ask({ kind: "keep", file: new Blob([good]) });
   assert.equal(opfs.files.get(nameOf(good)), stored);
-  for (const damaged of [other, good.with(5, 2)]) {
+  for (const damaged of [other, good.with(5, 2), new Uint8Array(0)]) {
     opfs.put(nameOf(good), damaged);
     assert.equal((await ask({ kind: "keep", file: new Blob([good]) })).storageError, null);
     assert.equal((await ask({ kind: "verify", name: nameOf(good) })).kind, "digest");
@@ -201,6 +208,18 @@ test("a refused copy without a record is discarded, and keeping another ROM repl
   opfs.put(UNRECORDED, good);
   await ask({ kind: "keep", file: new Blob([other]) });
   assert.deepEqual(opfs.names(), [nameOf(other)]);
+});
+
+test("a copy that disappears while the copies are listed is passed over", async () => {
+  reset(other);
+  const { entries } = opfs;
+  opfs.entries = async function* () {
+    yield [nameOf(good), this.handle(nameOf(good))];
+    yield* entries.call(this);
+  };
+  const opened = await ask({ kind: "open_cached" });
+  opfs.entries = entries;
+  assert.equal(opened.name, nameOf(other));
 });
 
 test("the most recent copy opens, whatever its name", async () => {

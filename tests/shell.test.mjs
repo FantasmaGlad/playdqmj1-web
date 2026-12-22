@@ -157,7 +157,7 @@ test("the ROM worker accepts only well-formed requests", () => {
   for (const kind of ["verify", "discard"]) {
     assert.equal(isRomRequest({ id: 4, kind, name }), true);
     assert.equal(isRomRequest({ id: 4, kind, name: "dqmj1-rom.nds" }), true);
-    for (const bad of [undefined, "../dqmj1-rom", "dqmj1-rom.part", `${name}.bak`]) assert.equal(isRomRequest({ id: 4, kind, name: bad }), false);
+    for (const bad of [undefined, "../dqmj1-rom", "dqmj1-rom.part", `${name}.bak`, name.replace("-4-", "-1234567890-")]) assert.equal(isRomRequest({ id: 4, kind, name: bad }), false);
   }
   for (const value of [null, 7, {}, { id: 0, kind: "open_cached" }, { id: 1.5, kind: "open_cached" }, { id: 1, kind: "keep" },
     { id: 1, kind: "open_file" }, { id: 1, kind: "open_file", file: "rom.nds" }, { id: 1, kind: "delete" }]) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { DualWindow } from "../build/js/shell/dual-window.js";
 import { FakePopup } from "./fakes/dom.mjs";
 import { cached, mountShell } from "./fakes/shell.mjs";
 
@@ -81,11 +82,39 @@ test("a bottom screen the engine refuses closes the popup and names its cause", 
   assert.equal(mounted.dom.status.textContent, "Dual Window surface failed: no surface");
 });
 
+test("a bottom screen that cannot be attached is closed before its owner hears of it", () => {
+  const popup = new FakePopup();
+  const surface = { attach_secondary_canvas: () => { throw new Error("no surface"); }, detach_secondary_canvas: () => {} };
+  const heard = [];
+  const dual = new DualWindow(surface, { open: () => popup.window }, {
+    attached: () => heard.push("attached"),
+    closed: () => heard.push(`closed ${popup.closed}`),
+    report: (message) => heard.push(message),
+  });
+  assert.equal(dual.open(), true);
+  dual.frame();
+  dual.frame();
+  assert.deepEqual(heard, ["Dual Window surface failed: no surface", "closed true"]);
+});
+
 test("choosing Dual Window again brings its popup to the front", async () => {
   const { shell, popup } = await dual();
   assert.equal(popup.focused, false);
   assert.equal(shell.setSetting("display_mode", "dual_window"), true);
   assert.equal(popup.focused, true);
+});
+
+test("a popup that shows another page of the site waits for the bottom screen", async () => {
+  const { view, session, shell, popup } = await dual();
+  const first = popup.page.canvas;
+  popup.reload();
+  popup.page.location.pathname = "/status";
+  popup.page.document.getElementById = () => null;
+  view.frame(32);
+  view.frame(48);
+  assert.deepEqual(session.secondary, [first, null]);
+  assert.equal(popup.closed, false);
+  assert.equal(shell.settings().display_mode, "dual_window");
 });
 
 test("a blocked popup refuses the setting and keeps the current mode", async () => {
