@@ -27,7 +27,7 @@
 
 ## Installer
 
-Chaque [version](https://github.com/FantasmaGlad/playdqmj1-web/releases) contient le site en une archive. Ses notes donnent les commandes qui contrôlent la signature, la somme et la provenance. Sur un hôte préparé par [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), lancez `playdqmj1-install web`.
+Chaque [version](https://github.com/FantasmaGlad/playdqmj1-web/releases) contient le site en une archive. Ses notes donnent les commandes qui contrôlent la signature, la somme et la provenance avec la [clé des versions](https://security.dqmj1.wiki/fr/). Sur un hôte préparé par [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), lancez `playdqmj1-install web`.
 
 Depuis les sources, avec pnpm, Rust, la version de Node.js et le commit de [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) fixés par `package.json` :
 
@@ -36,6 +36,8 @@ scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
 pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
+
+Une fois le site installé, `node scripts/announce.mjs <dossier du site>` donne ses adresses aux moteurs de recherche.
 
 Aucune donnée du jeu n'est incluse : chaque joueur ouvre sa propre ROM, qui reste sur son appareil.
 
@@ -51,7 +53,7 @@ Lisez d'abord le [guide de contribution](CONTRIBUTING.md) et le [code de conduit
 
 | Dépôt | Contenu |
 | :--- | :--- |
-| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | Le jeu, pour ordinateur et navigateur |
+| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | Le client, pour ordinateur et navigateur |
 | [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) | Serveur PvP et API publique |
 | [playdqmj1-core](https://github.com/FantasmaGlad/playdqmj1-core) | Formats, combats et protocole |
 | [playdqmj1-reverse](https://github.com/FantasmaGlad/playdqmj1-reverse) | Outils pour la ROM et vérification |
@@ -59,4 +61,4 @@ Lisez d'abord le [guide de contribution](CONTRIBUTING.md) et le [code de conduit
 
 ## Licence
 
-MIT : [LICENSE](../LICENSE). Cette licence ne couvre ni la jaquette ni le jeu Dragon Quest Monsters: Joker, dont tous les droits sont réservés à SQUARE ENIX. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX.
+MIT : [LICENSE](../LICENSE). Cette licence ne couvre ni la jaquette ni le jeu Dragon Quest Monsters: Joker : tous les droits sur les deux appartiennent à SQUARE ENIX. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX.

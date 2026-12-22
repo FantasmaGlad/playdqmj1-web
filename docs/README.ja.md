@@ -27,7 +27,7 @@
 
 ## インストール
 
-各[リリース](https://github.com/FantasmaGlad/playdqmj1-web/releases)には、サイト全体が 1 つのアーカイブとして含まれています。署名、チェックサム、来歴を確認するコマンドは、リリースノートにあります。[playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) で準備したサーバー機では、`playdqmj1-install web` を実行してください。
+各[リリース](https://github.com/FantasmaGlad/playdqmj1-web/releases)には、サイト全体が 1 つのアーカイブとして含まれています。[リリース鍵](https://security.dqmj1.wiki/ja/)で署名、チェックサム、来歴を確認するコマンドは、リリースノートにあります。[playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) で準備したサーバー機では、`playdqmj1-install web` を実行してください。
 
 ソースからビルドするには、pnpm と Rust のほか、`package.json` で固定された Node.js のバージョンと [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) のコミットを使います。
 
@@ -36,6 +36,8 @@ scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
 pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
+
+サイトを設置したら、`node scripts/announce.mjs <サイトのフォルダー>` で検索エンジンにアドレスを通知します。
 
 ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
 
@@ -51,7 +53,7 @@ PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 
 | リポジトリ | 内容 |
 | :--- | :--- |
-| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | デスクトップ版とブラウザ版のゲーム本体 |
+| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | パソコンとブラウザ用のクライアント |
 | [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) | 対戦サーバーと公開 API |
 | [playdqmj1-core](https://github.com/FantasmaGlad/playdqmj1-core) | データ形式、バトル、通信プロトコル |
 | [playdqmj1-reverse](https://github.com/FantasmaGlad/playdqmj1-reverse) | ROM 用ツールと検証 |

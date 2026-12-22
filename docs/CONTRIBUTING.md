@@ -11,4 +11,4 @@ pnpm run lint
 pnpm test
 ```
 
-CI also builds the site twice and compares the results, then runs `pnpm run test:browser` in Chromium and Firefox.
+`pnpm test` skips the tests of the engine unless `PLAYDQMJ1_WASM_DIR` names the directory that `scripts/build-wasm.sh` wrote. CI also builds the site twice and compares the results, then runs `pnpm run test:browser` in Chromium and Firefox.
