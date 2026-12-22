@@ -40,6 +40,13 @@ function defect({ name, file }: StoredFile): string | null {
   return file.size > 0 ? null : "no content";
 }
 
+async function verifiedDigest({ name, file }: StoredFile): Promise<string | null> {
+  const record = parseRecordName(name);
+  if (file.size !== record?.size) return null;
+  const sha256 = await digest(await readBlob(file));
+  return sha256 === record.sha256 ? sha256 : null;
+}
+
 async function newestCopy(root: FileSystemDirectoryHandle): Promise<CachedRom | null> {
   const [stored] = await storedFiles(root);
   if (!stored) return null;
@@ -93,8 +100,8 @@ export class RomCache {
     const root = await this.directory();
     if (name === UNRECORDED_COPY) return recordCopy(root);
     const file = await (await root.getFileHandle(name)).getFile();
-    const sha256 = await digest(await readBlob(file));
-    if (sha256 !== parseRecordName(name)?.sha256) {
+    const sha256 = await verifiedDigest({ name, file });
+    if (sha256 === null) {
       await remove(root, name);
       throw new RomFault("integrity", "the stored copy does not match its SHA-256 digest and was removed");
     }
@@ -104,8 +111,8 @@ export class RomCache {
   async keep(bytes: Uint8Array, sha256: string): Promise<void> {
     const root = await this.directory();
     const name = recordName({ size: bytes.length, sha256 });
-    const present = (await storedFiles(root)).some((stored) => stored.name === name && stored.file.size === bytes.length);
-    if (!present) {
+    const present = (await storedFiles(root)).find((stored) => stored.name === name);
+    if (!present || (await verifiedDigest(present)) === null) {
       await remove(root, PART_FILE);
       await this.requireSpace(bytes.length);
       await writeCopy(root, name, bytes);

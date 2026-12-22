@@ -138,14 +138,16 @@ test("a kept copy survives a power cut", async () => {
   assert.equal((await ask({ kind: "open_cached" })).bytes?.byteLength, other.length);
 });
 
-test("a ROM already stored is not written again, unless its copy is truncated", async () => {
+test("a ROM already stored is not written again, unless its copy is truncated or altered", async () => {
   reset(good);
   const stored = opfs.files.get(nameOf(good));
   await ask({ kind: "keep", file: new Blob([good]) });
   assert.equal(opfs.files.get(nameOf(good)), stored);
-  opfs.put(nameOf(good), other);
-  await ask({ kind: "keep", file: new Blob([good]) });
-  assert.equal(opfs.files.get(nameOf(good)).bytes.length, good.length);
+  for (const damaged of [other, good.with(5, 2)]) {
+    opfs.put(nameOf(good), damaged);
+    assert.equal((await ask({ kind: "keep", file: new Blob([good]) })).storageError, null);
+    assert.equal((await ask({ kind: "verify", name: nameOf(good) })).kind, "digest");
+  }
 });
 
 test("close requests to keep files store them in order", async () => {
