@@ -13,7 +13,6 @@ export class FakeOpfs {
   limit = Infinity;
   longestWrite = Infinity;
   stopWritesAt = Infinity;
-  beforeRead = async () => {};
   denied = false;
   clock = 0;
   kind = "directory";
@@ -65,7 +64,6 @@ export class FakeOpfs {
     if (!stored) throw missing(name);
     const blob = new Blob([stored.bytes]);
     const arrayBuffer = async () => {
-      await this.beforeRead();
       if (this.files.get(name) !== stored) throw missing(name);
       return Blob.prototype.arrayBuffer.call(blob);
     };

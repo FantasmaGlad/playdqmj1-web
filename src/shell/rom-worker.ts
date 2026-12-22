@@ -11,20 +11,29 @@ const scope = globalThis as unknown as WorkerScope;
 
 type StoreRequest = Exclude<RomRequest, { readonly kind: "open_file" }>;
 
-class RomService {
-  private storing: Promise<unknown> = Promise.resolve();
+const COPY_LOCK = "playdqmj1.rom";
 
-  constructor(private readonly cache: RomCache) {}
+class RomService {
+  constructor(
+    private readonly cache: RomCache,
+    private readonly locks: LockManager,
+  ) {}
 
   async serve(request: RomRequest): Promise<RomReply> {
-    if (request.kind !== "open_file") return this.inOrder(() => this.store(request));
+    if (request.kind !== "open_file") return this.oneTabAtATime(() => this.store(request));
     return { id: request.id, kind: "rom", bytes: (await readBlob(request.file)).buffer, name: null };
   }
 
-  private inOrder<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.storing.then(work, work);
-    this.storing = result;
-    return result;
+  private async oneTabAtATime(work: () => Promise<RomReply>): Promise<RomReply> {
+    let granted = false;
+    try {
+      return await this.locks.request(COPY_LOCK, () => {
+        granted = true;
+        return work();
+      });
+    } catch (error) {
+      throw granted ? error : new RomFault("storage access", describe(error));
+    }
   }
 
   private async store(request: StoreRequest): Promise<RomReply> {
@@ -71,4 +80,4 @@ function listen(service: RomService): void {
   });
 }
 
-listen(new RomService(new RomCache(navigator.storage)));
+listen(new RomService(new RomCache(navigator.storage), navigator.locks));

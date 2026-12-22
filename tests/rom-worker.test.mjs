@@ -3,12 +3,14 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { recordName } from "../build/js/shell/rom-protocol.js";
+import { FakeLocks } from "./fakes/locks.mjs";
 import { FakeOpfs } from "./fakes/opfs.mjs";
 import { loadWorker, posted } from "./fakes/worker.mjs";
 
 const opfs = new FakeOpfs();
-const ask = await loadWorker(opfs);
-const askElsewhere = await loadWorker(opfs, "second");
+const locks = new FakeLocks();
+const ask = await loadWorker(opfs, locks);
+const askElsewhere = await loadWorker(opfs, locks, "second");
 const good = new Uint8Array(20 << 20).fill(1);
 const other = new Uint8Array(100).fill(9);
 const UNRECORDED = "dqmj1-rom.nds";
@@ -25,8 +27,8 @@ function reset(...stored) {
   opfs.limit = Infinity;
   opfs.longestWrite = Infinity;
   opfs.stopWritesAt = Infinity;
-  opfs.beforeRead = async () => {};
   opfs.denied = false;
+  locks.denied = false;
   for (const bytes of stored) opfs.put(nameOf(bytes), bytes);
 }
 
@@ -114,7 +116,7 @@ test("a partial file left by a closed tab is removed at the next opening", async
   assert.deepEqual(opfs.names(), []);
 });
 
-test("a partial file that another tab is writing is left to it", async () => {
+test("a partial file in use by a tab that takes no lock is left to it", async () => {
   reset(other);
   opfs.put(PART, good);
   opfs.locked.add(PART);
@@ -155,6 +157,27 @@ test("a ROM already stored is not written again, unless its copy is truncated or
     assert.equal((await ask({ kind: "keep", file: new Blob([good]) })).storageError, null);
     assert.equal((await ask({ kind: "verify", name: nameOf(good) })).kind, "digest");
   }
+});
+
+test("two tabs that keep different ROMs leave the last one", async () => {
+  reset(good, other);
+  const requests = [ask({ kind: "keep", file: new Blob([good]) }), askElsewhere({ kind: "keep", file: new Blob([other]) })];
+  assert.deepEqual((await Promise.all(requests)).map((reply) => reply.storageError), [null, null]);
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+});
+
+test("a tab that opens while another keeps a ROM waits for that ROM", async () => {
+  reset(other);
+  const [kept, opened] = await Promise.all([ask({ kind: "keep", file: new Blob([good]) }), askElsewhere({ kind: "open_cached" })]);
+  assert.equal(kept.storageError, null);
+  assert.equal(opened.name, nameOf(good));
+});
+
+test("a failed operation lets the next one run", async () => {
+  reset(good);
+  const [missing, opened] = await Promise.all([ask({ kind: "verify", name: nameOf(other) }), askElsewhere({ kind: "open_cached" })]);
+  assert.deepEqual([missing.kind, missing.stage], ["error", "storage"]);
+  assert.equal(opened.name, nameOf(good));
 });
 
 test("close requests to keep files store them in order", async () => {
@@ -200,6 +223,17 @@ test("a copy stored without a record keeps its name until it is verified, then c
   assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
 });
 
+test("a verified copy replaces the older ones and leaves a newer one", async () => {
+  reset(good);
+  opfs.put(UNRECORDED, other);
+  const { sha256 } = await ask({ kind: "verify", name: UNRECORDED });
+  assert.equal(recordName({ size: other.length, sha256 }), nameOf(other));
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+  opfs.put(nameOf(good), good);
+  assert.equal((await ask({ kind: "verify", name: nameOf(other) })).kind, "digest");
+  assert.deepEqual(opfs.names(), [nameOf(good), nameOf(other)].sort());
+});
+
 test("a refused copy without a record is discarded, and keeping another ROM replaces it", async () => {
   reset();
   opfs.put(UNRECORDED, good);
@@ -229,14 +263,11 @@ test("the most recent copy opens, whatever its name", async () => {
   assert.equal((await ask({ kind: "open_cached" })).name, UNRECORDED);
 });
 
-test("a copy that another tab records while this one reads it opens under its new name", async () => {
+test("a copy that another tab records opens under its new name", async () => {
   reset();
   opfs.put(UNRECORDED, other);
-  opfs.beforeRead = async () => {
-    opfs.beforeRead = async () => {};
-    await askElsewhere({ kind: "verify", name: UNRECORDED });
-  };
-  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+  const [, opened] = await Promise.all([askElsewhere({ kind: "verify", name: UNRECORDED }), ask({ kind: "open_cached" })]);
+  assert.equal(opened.name, nameOf(other));
 });
 
 test("reading the stored copy takes no exclusive lock", async () => {
@@ -255,6 +286,10 @@ test("a file larger than the quota the browser announces is refused before any w
   opfs.quota = 30 << 20;
   opfs.put(PART, good);
   assert.equal((await ask({ id: 2, kind: "keep", file: new Blob([good]) })).storageError, null);
+  reset(new Uint8Array(15 << 20).fill(3));
+  opfs.quota = 30 << 20;
+  const occupied = await ask({ id: 3, kind: "keep", file: new Blob([good]) });
+  assert.equal(occupied.storageError, "20 MiB needed, 15 MiB available in this browser");
 });
 
 test("a browser that denies file storage is told apart from a failure of the storage", async () => {
@@ -264,6 +299,10 @@ test("a browser that denies file storage is told apart from a failure of the sto
   assert.deepEqual([opened.kind, opened.stage, opened.detail], ["error", "storage access", "SecurityError: denied by the browser"]);
   const kept = await ask({ kind: "keep", file: new Blob([other]) });
   assert.deepEqual([kept.kind, kept.storageError], ["digest", "SecurityError: denied by the browser"]);
+  opfs.denied = false;
+  locks.denied = true;
+  const refused = await ask({ kind: "open_cached" });
+  assert.deepEqual([refused.kind, refused.stage, refused.detail], ["error", "storage access", "SecurityError: no locks for this page"]);
 });
 
 test("discarding a copy is idempotent and a copy in use is reported", async () => {

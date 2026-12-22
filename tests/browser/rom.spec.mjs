@@ -28,6 +28,28 @@ test("the stored ROM opens again after a reload and in a second tab", async ({ g
   }
 });
 
+test("two tabs that keep different ROMs leave the last one", async ({ game, rom, context, site }) => {
+  site.prepend(/rom-worker.*\.js$/, `{
+    const { move } = FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.move = async function (...target) {
+      await move.apply(this, target);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    };
+  }`);
+  const other = syntheticRom({ fillerBytes: 2 << 20 });
+  const second = new GamePage(await context.newPage(), site);
+  await Promise.all([game.open(), second.open()]);
+  await Promise.all([game.ready(), second.ready()]);
+  await game.choose(rom);
+  await game.kept(rom);
+  await second.choose(other);
+  await expect(second.panel).toBeHidden();
+  await game.kept(other);
+  await game.page.waitForTimeout(3000);
+  await game.kept(other);
+  await expect(second.error).toHaveText("");
+});
+
 test("a copy stored without a record opens in two tabs and gets its record", async ({ game, rom, context, site }) => {
   await game.storeBeforeVisit({ [UNRECORDED]: rom });
   const second = new GamePage(await context.newPage(), site);
@@ -203,6 +225,7 @@ test("trying again a stored ROM that another tab removed asks for a file", async
   await expect(game.retry).toBeHidden();
   await expect(game.error).toHaveText("");
   await expect(game.status).toHaveText(PROMPT);
+  await expect(game.page.locator("#rom-input")).toBeFocused();
 });
 
 test("a ROM chosen when the engine cannot start is answered", async ({ game, rom, site }) => {
@@ -225,7 +248,6 @@ test("a ROM chosen while an engine that cannot start loads is answered", async (
   await expect(game.error).toContainText("Engine failed to start");
   await expect(game.error).toContainText("The ROM was not opened because the engine is not running.");
   await expect(game.status).toHaveText("");
-  await expect(game.page.locator("#rom-input")).toBeFocused();
 });
 
 test("the page works again after its ROM worker fails", async ({ game, rom, site }) => {

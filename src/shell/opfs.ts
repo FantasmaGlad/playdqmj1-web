@@ -14,7 +14,7 @@ export interface SyncFileHandle {
 
 type StorageCause = "NotFoundError" | "NoModificationAllowedError";
 
-export function isStorageError(error: unknown, ...causes: StorageCause[]): boolean {
+function isStorageError(error: unknown, ...causes: StorageCause[]): boolean {
   return error instanceof DOMException && causes.some((cause) => cause === error.name);
 }
 

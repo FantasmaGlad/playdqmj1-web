@@ -3,8 +3,8 @@ let lastId = 1_000;
 
 export const posted = [];
 
-export async function loadWorker(storage, tab = "first") {
-  Object.defineProperty(globalThis, "navigator", { value: { storage }, configurable: true });
+export async function loadWorker(storage, locks, tab = "first") {
+  Object.defineProperty(globalThis, "navigator", { value: { storage, locks }, configurable: true });
   let deliver;
   globalThis.addEventListener = (_type, listener) => { deliver = listener; };
   globalThis.postMessage = (reply, transfer) => {

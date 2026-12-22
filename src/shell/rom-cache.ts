@@ -1,6 +1,6 @@
-import { isStorageError, type MovableFileHandle, type SyncAccessHandle, type SyncFileHandle, tolerate } from "./opfs.js";
+import { type MovableFileHandle, type SyncAccessHandle, type SyncFileHandle, tolerate } from "./opfs.js";
 import { digest, readBlob } from "./rom-bytes.js";
-import { describe, isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, UNRECORDED_COPY } from "./rom-protocol.js";
+import { describe, isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, type RomRecord, UNRECORDED_COPY } from "./rom-protocol.js";
 import { recordCopy } from "./unrecorded-copy.js";
 
 const PART_FILE = "dqmj1-rom.part";
@@ -24,6 +24,10 @@ async function removeUnlessInUse(root: FileSystemDirectoryHandle, name: string):
   await tolerate(root.removeEntry(name), "NotFoundError", "NoModificationAllowedError");
 }
 
+async function removeAll(root: FileSystemDirectoryHandle, copies: readonly StoredFile[]): Promise<void> {
+  for (const { name } of copies) await removeUnlessInUse(root, name);
+}
+
 async function storedFiles(root: FileSystemDirectoryHandle): Promise<StoredFile[]> {
   const found: StoredFile[] = [];
   for await (const [name, handle] of root.entries()) {
@@ -40,11 +44,18 @@ function defect({ name, file }: StoredFile): string | null {
   return file.size > 0 ? null : "no content";
 }
 
-async function verifiedDigest({ name, file }: StoredFile): Promise<string | null> {
+async function verifiedRecord({ name, file }: StoredFile): Promise<RomRecord | null> {
   const record = parseRecordName(name);
   if (file.size !== record?.size) return null;
-  const sha256 = await digest(await readBlob(file));
-  return sha256 === record.sha256 ? sha256 : null;
+  return (await digest(await readBlob(file))) === record.sha256 ? record : null;
+}
+
+async function checkCopy(root: FileSystemDirectoryHandle, name: string): Promise<RomRecord> {
+  const file = await (await root.getFileHandle(name)).getFile();
+  const record = await verifiedRecord({ name, file });
+  if (record) return record;
+  await remove(root, name);
+  throw new RomFault("integrity", "the stored copy does not match its SHA-256 digest and was removed");
 }
 
 async function newestCopy(root: FileSystemDirectoryHandle): Promise<CachedRom | null> {
@@ -88,38 +99,27 @@ export class RomCache {
   async open(): Promise<CachedRom | null> {
     const root = await this.directory();
     await removeUnlessInUse(root, PART_FILE);
-    try {
-      return await newestCopy(root);
-    } catch (error) {
-      if (!isStorageError(error, "NotFoundError")) throw error;
-      return newestCopy(root);
-    }
+    return newestCopy(root);
   }
 
   async verify(name: string): Promise<string> {
     const root = await this.directory();
-    if (name === UNRECORDED_COPY) return recordCopy(root);
-    const file = await (await root.getFileHandle(name)).getFile();
-    const sha256 = await verifiedDigest({ name, file });
-    if (sha256 === null) {
-      await remove(root, name);
-      throw new RomFault("integrity", "the stored copy does not match its SHA-256 digest and was removed");
-    }
-    return sha256;
+    const record = await (name === UNRECORDED_COPY ? recordCopy(root) : checkCopy(root, name));
+    const [newest, ...older] = await storedFiles(root);
+    if (newest?.name === recordName(record)) await removeAll(root, older);
+    return record.sha256;
   }
 
   async keep(bytes: Uint8Array, sha256: string): Promise<void> {
     const root = await this.directory();
     const name = recordName({ size: bytes.length, sha256 });
     const present = (await storedFiles(root)).find((stored) => stored.name === name);
-    if (!present || (await verifiedDigest(present)) === null) {
+    if (!present || (await verifiedRecord(present)) === null) {
       await remove(root, PART_FILE);
       await this.requireSpace(bytes.length);
       await writeCopy(root, name, bytes);
     }
-    for (const stored of await storedFiles(root)) {
-      if (stored.name !== name) await removeUnlessInUse(root, stored.name);
-    }
+    await removeAll(root, (await storedFiles(root)).filter((stored) => stored.name !== name));
   }
 
   async discard(name: string): Promise<void> {
