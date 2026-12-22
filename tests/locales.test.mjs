@@ -31,6 +31,31 @@ test("each sentence keeps the values and the figures of the default language", (
   }
 });
 
+test("two messages of a language never read the same", () => {
+  for (const { lang, shell, portal } of LOCALES) {
+    for (const texts of [shell, portal.errors, portal.leagues]) {
+      const sentences = Object.values(texts);
+      assert.equal(new Set(sentences).size, sentences.length, lang);
+    }
+  }
+});
+
+test("a translation leaves only names in the default language", () => {
+  const kept = {
+    fr: ["/play/heading", "/portal/leagues/vanilla", "/portal/position", "/portal/replays/headings/0", "/portal/status/service", "/portal/status/version"],
+    ja: ["/play/heading", "/portal/replays/headings/0"],
+  };
+  const english = new Map(wording(DEFAULT_LOCALE));
+  for (const locale of LOCALES.filter((other) => other !== DEFAULT_LOCALE)) {
+    const same = wording(locale).filter(([path, text]) => english.get(path) === text).map(([path]) => path);
+    assert.deepEqual(same.toSorted(), kept[locale.lang], locale.lang);
+  }
+});
+
+test("French never leaves a punctuation mark alone on the next line", () => {
+  for (const [path, text] of wording(LOCALES.find(({ lang }) => lang === "fr"))) assert.doesNotMatch(text, / [:;!?]/, path);
+});
+
 test("a language has a standard tag, a territory and its own name", () => {
   for (const { lang, territory, name } of LOCALES) {
     assert.deepEqual(Intl.getCanonicalLocales(territory.replace("_", "-")), [territory.replace("_", "-")]);

@@ -1,5 +1,6 @@
 import { describe } from "./rom-protocol.js";
-import type { ShellMessage } from "./status-view.js";
+import type { ShellText } from "../locales/text.ts";
+import type { CausedMessage } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
 
 export interface SecondarySurface {
@@ -11,7 +12,7 @@ export interface SecondarySurface {
 export interface DualWindowEvents {
   attached(view: Window): void;
   closed(): void;
-  failed(message: ShellMessage, cause?: string): void;
+  failed(message: CausedMessage, cause?: string): void;
 }
 
 const POPUP_NAME = "playdqmj1-bottom-screen";
@@ -36,6 +37,7 @@ export class DualWindow {
     private readonly surface: SecondarySurface,
     private readonly opener: Window,
     private readonly events: DualWindowEvents,
+    private readonly text: Pick<ShellText, "bottom_window" | "bottom_screen">,
   ) {}
 
   open(): boolean {
@@ -81,6 +83,9 @@ export class DualWindow {
       this.fail("dual_no_canvas");
       return;
     }
+    page.documentElement.lang = this.opener.document.documentElement.lang;
+    page.title = this.text.bottom_window;
+    canvas.ariaLabel = this.text.bottom_screen;
     const sizer = new CanvasSizer(canvas, popup);
     sizer.take();
     try {
@@ -94,7 +99,7 @@ export class DualWindow {
     }
   }
 
-  private fail(message: ShellMessage, cause?: string): void {
+  private fail(message: CausedMessage, cause?: string): void {
     this.close();
     this.events.closed();
     this.events.failed(message, cause);

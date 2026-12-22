@@ -12,6 +12,12 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+footer {
+  max-width: 68rem;
+  margin: auto;
+  padding: 0 1rem 1rem;
+}
+
 .tabs,
 .heading,
 .leagues,

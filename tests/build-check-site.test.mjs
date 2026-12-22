@@ -22,6 +22,7 @@ const CONTACT = "/.well-known/security.txt";
 const MISSING = "<title>404</title>";
 const SITE = {
   "/": ["index.html", "text/html", REVALIDATED, "<title>home</title>"],
+  "/fr/": ["fr/index.html", "text/html", REVALIDATED, "<title>accueil</title>"],
   "/status": ["status/index.html", "text/html", REVALIDATED, "<title>status</title>"],
   "/secondary.html": ["secondary.html", "text/html", REVALIDATED, "<title>second screen</title>"],
   "/version.json": ["version.json", "application/json", REVALIDATED, '{"version":"0.1.0+0123abc"}'],

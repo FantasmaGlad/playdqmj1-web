@@ -1,6 +1,6 @@
 import { type SynthCommand, SYNTH_PROCESSOR, type SynthOptions } from "./audio-protocol.js";
 import { describe, errorDetail } from "./rom-protocol.js";
-import type { ShellMessage } from "./status-view.js";
+import type { CausedMessage } from "./status-view.js";
 
 export interface AudioMessage {
   tag(): number;
@@ -22,7 +22,7 @@ export interface AudioAssets {
 }
 
 export interface AudioEvents {
-  failed(message: ShellMessage, cause: string): void;
+  failed(message: CausedMessage, cause: string): void;
   working(): void;
   log(message: string): void;
 }
@@ -161,7 +161,7 @@ export class AudioOutput {
     this.announce("audio_unavailable", describe(error));
   }
 
-  private announce(message: ShellMessage, cause = ""): void {
+  private announce(message: CausedMessage, cause = ""): void {
     const line = cause === "" ? message : `${message}: ${cause}`;
     if (this.announced.has(line)) {
       this.events.log(line);

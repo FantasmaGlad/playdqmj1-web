@@ -7,6 +7,7 @@ import test from "node:test";
 import { writeCrawlFiles } from "../scripts/crawl.mjs";
 import { LOCALES } from "../src/locales/index.ts";
 import { ADDRESSES, MISSING_PAGE, renderPages } from "../src/pages/index.ts";
+import { dataBlock, escape } from "../src/pages/layout.ts";
 
 const ORIGIN = "https://play.dqmj1.wiki";
 const REPOSITORY = "https://github.com/FantasmaGlad/playdqmj1-client";
@@ -59,6 +60,7 @@ test("a page names its language and its address, and links to itself in every ot
       const link = `<a href="${pathOf(other, path)}" lang="${other.lang}" hreflang="${other.lang}">${other.name}</a>`;
       assert.equal(html.includes(link), other !== locale, `${address}: ${other.lang}`);
     }
+    assert.ok(html.includes(`<b lang="${locale.lang}" aria-current="true">${locale.name}</b>`), address);
   }
 });
 
@@ -137,7 +139,9 @@ test("a page says that the project is unofficial and leads to its home, its sour
 test("the game opens the portal of its language beside it, and the portal loads no engine", () => {
   for (const locale of LOCALES) {
     const home = PAGES.find((page) => page.locale === locale && page.path === "/").html;
-    assert.match(home, /<link rel="preload" href="\/assets\/engine-A\.wasm" as="fetch" type="application\/wasm" crossorigin>/);
+    for (const module of ["engine", "worklet"]) {
+      assert.ok(home.includes(`<link rel="preload" href="/assets/${module}-A.wasm" as="fetch" type="application/wasm" crossorigin>`), module);
+    }
     assert.deepEqual(textOf(home), locale.shell);
     for (const path of PATHS.slice(1)) {
       assert.ok(home.includes(`<a href="${pathOf(locale, path)}" target="_blank" rel="noopener">`));
@@ -166,6 +170,20 @@ test("the contact file names this site among its addresses and the key that sign
   assert.ok(contact.includes("Encryption: openpgp4fpr:ee53031a96acf37a4650666ee5e2e368f2a1f706\n"));
 });
 
+test("the application installed from a page opens that page in its language", () => {
+  const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
+  for (const name of ["id", "start_url", "lang", "description"]) assert.equal(name in manifest, false, name);
+  assert.equal(manifest.scope, "/");
+  for (const { html } of PAGES.filter((page) => page.path === "/")) assert.ok(html.includes('<link rel="manifest" href="/manifest.webmanifest">'));
+});
+
+test("a text cannot leave the element or the block that holds it", () => {
+  assert.equal(escape(`<a href="x">&</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;");
+  const block = dataBlock('id="text"', { title: "</script><script>" });
+  assert.equal(block.match(/<\/?script/g).length, 2);
+  assert.deepEqual(JSON.parse(block.slice(block.indexOf(">") + 1, block.lastIndexOf("<"))), { title: "</script><script>" });
+});
+
 test("the site ships no image", () => {
   const shipped = readdirSync("public", { recursive: true });
   assert.deepEqual(shipped.filter((file) => /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i.test(file)), []);
@@ -177,5 +195,6 @@ test("the game page says what it needs without scripts, and the second screen ho
     const panel = capture(html, /<section id="panel"[^>]*>([^]*?)<\/section>/);
     assert.match(panel, new RegExp(`<noscript>[^]*${locale.play.engine_needed}[^]*</noscript>`));
   }
-  assert.equal([...FILES.get("secondary.html").matchAll(/<canvas [^>]*id="bottom-screen"/g)].length, 1);
+  assert.equal(capture(FILES.get("secondary.html"), /<canvas id="bottom-screen"[^>]* aria-label="([^"]+)">/), "Bottom screen");
+  assert.equal(capture(FILES.get("secondary.html"), /<title>([^<]+)<\/title>/), "PlayDQMJ1 bottom screen");
 });

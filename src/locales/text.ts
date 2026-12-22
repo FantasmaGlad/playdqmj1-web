@@ -11,6 +11,7 @@ export interface ShellText {
   readonly not_running: string;
   readonly stored_unreadable: string;
   readonly stored_refused: string;
+  readonly stored_not_removed: string;
   readonly stored_damaged: string;
   readonly file_unreadable: string;
   readonly file_refused: string;
@@ -18,6 +19,8 @@ export interface ShellText {
   readonly not_kept: string;
   readonly copied: string;
   readonly copy_failed: string;
+  readonly bottom_window: string;
+  readonly bottom_screen: string;
   readonly dual_needs_webgpu: string;
   readonly dual_needs_gpu: string;
   readonly dual_blocked: string;

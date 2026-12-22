@@ -41,7 +41,7 @@ pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
 
-Once the site is installed, `node scripts/announce.mjs` gives its addresses to the search engines.
+Once the site is installed, `node scripts/announce.mjs` announces its addresses through IndexNow.
 
 No game data is included: players open their own ROM, which stays on their device.
 
@@ -66,4 +66,4 @@ Read the [contributing guide](docs/CONTRIBUTING.md) and the [code of conduct](do
 
 ## License
 
-MIT: [LICENSE](LICENSE). It covers neither the cover art nor the game Dragon Quest Monsters: Joker: all rights to both, and to the music, belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and SUGIYAMA KOBO. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.
+MIT: [LICENSE](LICENSE). It covers neither the cover art nor the game Dragon Quest Monsters: Joker: all rights to both belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and, for the music, SUGIYAMA KOBO. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.

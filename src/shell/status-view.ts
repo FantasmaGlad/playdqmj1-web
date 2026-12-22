@@ -1,9 +1,13 @@
-import { fill, type Values } from "../locales/message.ts";
+import type { EN } from "../locales/en.ts";
+import { fill, type Given, type Holding } from "../locales/message.ts";
 import type { ShellText } from "../locales/text.ts";
 
 const NOTICE_MS = 6_000;
 
+type EnglishText = typeof EN.shell;
+
 export type ShellMessage = keyof ShellText;
+export type CausedMessage = Holding<EnglishText, "cause">;
 export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio" | "display";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
@@ -32,16 +36,16 @@ export class StatusView {
     dom.reload.addEventListener("click", () => view.location.reload());
   }
 
-  say(name: ShellMessage, values?: Values): void {
+  say<Name extends ShellMessage>(name: Name, ...[values]: Given<EnglishText, Name>): void {
     const message = fill(this.text[name], values);
-    this.view.console.info(message);
+    this.view.console.info(`${name}: ${message}`);
     if (this.dom.panel.hidden) this.notify(message);
     else this.dom.status.textContent = message;
   }
 
-  fail(source: ErrorSource, name: ShellMessage, values?: Values): void {
+  fail<Name extends ShellMessage>(source: ErrorSource, name: Name, ...[values]: Given<EnglishText, Name>): void {
     const message = fill(this.text[name], values).trim();
-    this.view.console.error(message);
+    this.view.console.error(`${name}: ${message}`);
     this.errors.set(source, message);
     if (!BESIDE_PROGRESS.includes(source)) this.dom.status.textContent = "";
     this.render();

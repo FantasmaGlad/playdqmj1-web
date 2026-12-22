@@ -1,5 +1,6 @@
 import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
+import type { ShellText } from "../locales/text.ts";
 import { type AudioAssets, AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
 import {
@@ -32,6 +33,7 @@ export interface ShellParts {
   readonly validator: ContractValidator;
   readonly audio: AudioAssets;
   readonly settings: SettingsStore;
+  readonly text: ShellText;
 }
 
 export class Shell implements KeyTarget, BridgeHost {
@@ -56,7 +58,7 @@ export class Shell implements KeyTarget, BridgeHost {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => void this.setSetting("display_mode", "adaptive"),
       failed: (message, cause = "") => this.status.fail("display", message, { cause }),
-    });
+    }, parts.text);
     this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
       failed: (message, cause) => this.status.fail("audio", message, { cause }),
       working: () => this.status.resolve("audio"),

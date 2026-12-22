@@ -98,7 +98,7 @@ export function renderHiddenHead(title: string, links: readonly string[]): strin
 export function renderFooter(locale: Locale, path: string): string {
   const languages = LOCALES.map((other) =>
     other === locale
-      ? `<b>${other.name}</b>`
+      ? `<b lang="${other.lang}" aria-current="true">${other.name}</b>`
       : `<a href="${pathOf(other, path)}" lang="${other.lang}" hreflang="${other.lang}">${other.name}</a>`,
   );
   const home = pathOf(locale, "/");

@@ -1,7 +1,7 @@
 import type { ContractValidator, RomSummary } from "./contract.js";
 import { type LoadedRom, type RomClient, type RomDigest, RomError } from "./rom-client.js";
 import { describe, recordName } from "./rom-protocol.js";
-import type { ShellMessage } from "./status-view.js";
+import type { CausedMessage } from "./status-view.js";
 import type { StoppedCopy } from "./stopped-copy.js";
 
 export interface RomEngine {
@@ -14,7 +14,7 @@ export interface RomEvents {
   reading(): void;
   prompt(): void;
   mounted(summary: RomSummary, stored: boolean): void;
-  failed(message: ShellMessage, cause: string, stored: boolean): void;
+  failed(message: CausedMessage, cause: string, stored: boolean): void;
   heldBack(): void;
   notKept(cause: string): void;
   log(message: string): void;
@@ -22,8 +22,8 @@ export interface RomEvents {
 
 interface RomSource {
   readonly stored: boolean;
-  readonly unreadable: ShellMessage;
-  readonly refused: ShellMessage;
+  readonly unreadable: CausedMessage;
+  readonly refused: CausedMessage;
   read(): Promise<LoadedRom | null>;
   accepted(engine: RomEngine, rom: LoadedRom): void;
 }
@@ -100,7 +100,7 @@ export class RomLoader {
 
   private async load(source: RomSource): Promise<Outcome> {
     const turn = ++this.turn;
-    const fail = (message: ShellMessage, error: unknown): Outcome => {
+    const fail = (message: CausedMessage, error: unknown): Outcome => {
       if (turn !== this.turn) return "superseded";
       this.fail(message, describe(error), source.stored);
       return "failed";
@@ -135,14 +135,24 @@ export class RomLoader {
         this.engineLost();
         return fail("engine_failed", error);
       }
-      if (rom.name !== null) await this.roms.discard(rom.name).catch((failure: unknown) => this.events.log(describe(failure)));
-      return fail(source.refused, error);
+      const removed = rom.name === null || await this.discard(rom.name);
+      return fail(removed ? source.refused : "stored_not_removed", error);
     }
     source.accepted(engine, rom);
     return "mounted";
   }
 
-  private fail(message: ShellMessage, cause: string, stored: boolean): void {
+  private async discard(name: string): Promise<boolean> {
+    try {
+      await this.roms.discard(name);
+      return true;
+    } catch (failure) {
+      this.events.log(describe(failure));
+      return false;
+    }
+  }
+
+  private fail(message: CausedMessage, cause: string, stored: boolean): void {
     this.events.failed(message, cause, stored);
     if (stored && !this.lost) this.events.prompt();
   }

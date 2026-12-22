@@ -14,6 +14,7 @@ if (rest.length > 0) {
 try {
   const response = await fetch(endpoint, {
     method: "POST",
+    redirect: "error",
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({ host: new URL(ORIGIN).host, key: INDEXNOW_PROOF, urlList: ADDRESSES }),
     signal: AbortSignal.timeout(TIMEOUT_MS),

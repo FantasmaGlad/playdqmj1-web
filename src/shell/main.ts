@@ -64,7 +64,7 @@ function openRoms(view: Window & typeof globalThis, status: StatusView, validato
 
 async function startEngine(
   view: Window & typeof globalThis,
-  parts: Pick<ShellParts, "status" | "validator" | "loader">,
+  parts: Pick<ShellParts, "status" | "validator" | "loader" | "text">,
 ): Promise<void> {
   await init({ module_or_path: view.fetch(wasmUrl) });
   const canvas = element(view.document, "screen", HTMLCanvasElement);
@@ -76,12 +76,13 @@ async function startEngine(
 }
 
 async function boot(view: Window & typeof globalThis): Promise<void> {
-  const status = new StatusView(statusDom(view.document), pageText<ShellText>(view.document), view);
+  const text = pageText<ShellText>(view.document);
+  const status = new StatusView(statusDom(view.document), text, view);
   status.say("loading_engine");
   try {
     const validator = new ContractValidator(schema);
     const loader = openRoms(view, status, validator);
-    await startEngine(view, { status, validator, loader }).catch((error: unknown) => {
+    await startEngine(view, { status, validator, loader, text }).catch((error: unknown) => {
       loader.engineLost();
       throw error;
     });

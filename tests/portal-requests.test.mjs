@@ -17,22 +17,25 @@ test("responses must be valid UTF-8 JSON within the decoded size limit", async (
     assert.equal(options.credentials, "same-origin");
     assert.equal(options.signal.aborted, true);
   }
-  for (const response of [
-    Object.defineProperty(new Response("{}", { headers }), "redirected", { value: true }),
-    new Response("{}"),
-    new Response("{", { headers }),
-    new Response(new Uint8Array([34, 0xff, 34]), { headers }),
-    new Response(new ReadableStream({
+  const refused = [
+    ["redirected", Object.defineProperty(new Response("{}", { headers }), "redirected", { value: true })],
+    ["not_json", new Response("{}")],
+    ["unreadable", new Response("{", { headers })],
+    ["unreadable", new Response(new Uint8Array([34, 0xff, 34]), { headers })],
+    ["too_large", new Response(new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode(" ".repeat(32000)));
         controller.enqueue(new TextEncoder().encode(" ".repeat(800) + "{}"));
         controller.close();
       },
-    }), { headers }),
-  ]) {
+    }), { headers })],
+  ];
+  for (const [reason, response] of refused) {
     fetch.mock.mockImplementationOnce(async () => response);
-    await assert.rejects(load(), PortalError);
+    await assert.rejects(load(), (error) => error instanceof PortalError && error.reason === reason);
   }
+  const refusing = getPage("/api/v1/status", () => null, signal, "server");
+  await assert.rejects(refusing, { reason: "invalid" });
 });
 
 test("expired cursors, temporary outages and rate limits are actionable", async (t) => {
@@ -272,6 +275,7 @@ test("manual pages require an explicit refresh after a rate limit", async (t) =>
   assert.match(message.textContent, /10 seconds/);
   t.mock.timers.tick(12000);
   assert.equal(refresh.disabled, false);
+  assert.equal(message.textContent, text.ready);
   assert.equal(fetch.mock.callCount(), 1);
   refresh.click();
   await nextTick();
@@ -283,8 +287,9 @@ test("status panel loads both summaries and preserves stale notices", async (t) 
   const { message, results } = mount(t, "status");
   const updatedAt = "2026-01-01T00:00:00Z";
   const totals = { rankedPlayers: 501, rankedMatches: 900 };
+  const others = { rankedPlayers: 34, rankedMatches: 56 };
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
-    updatedAt, stale: true, vanilla: totals, untested: totals,
+    updatedAt, stale: true, vanilla: totals, untested: others,
   }));
   fetch.mock.mockImplementationOnce(async () => Response.json({
     status: "degraded", playersOnline: 4, activeMatches: 1, version: "0.1.0", updatedAt,
@@ -295,6 +300,8 @@ test("status panel loads both summaries and preserves stale notices", async (t) 
   assert.equal(message.textContent, "");
   assert.equal(results.children[1].children[0].children[1].textContent, "Degraded");
   assert.match(results.children[3].children[0].textContent, /Outdated/);
+  const words = (node) => (typeof node === "string" ? [node] : [node.textContent, ...node.children.flatMap(words)].filter(Boolean));
+  assert.deepEqual(words(results.children.at(-1)).slice(-6), ["Vanilla", "501", "900", "Untested", "34", "56"]);
 });
 
 test("a refresh keeps the rendered results until new data differs", async (t) => {
