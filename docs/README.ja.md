@@ -41,7 +41,7 @@ pnpm install --frozen-lockfile
 PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
 
-サイトを設置したら、`node scripts/announce.mjs` で検索エンジンにアドレスを通知します。
+サイトを設置したら、`node scripts/announce.mjs` で IndexNow にアドレスを通知します。
 
 ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
 
@@ -66,4 +66,4 @@ PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 
 ## ライセンス
 
-MIT：[LICENSE](../LICENSE)。パッケージ画像とゲーム『ドラゴンクエストモンスターズ ジョーカー』は、このライセンスの対象外です。その権利と音楽の権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、SUGIYAMA KOBO に帰属します。PlayDQMJ1 はファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。
+MIT：[LICENSE](../LICENSE)。パッケージ画像とゲーム『ドラゴンクエストモンスターズ ジョーカー』は、このライセンスの対象外です。その権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、および音楽については SUGIYAMA KOBO に帰属します。PlayDQMJ1 はファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。
