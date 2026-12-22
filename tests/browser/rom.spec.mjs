@@ -225,6 +225,7 @@ test("a ROM chosen while an engine that cannot start loads is answered", async (
   await expect(game.error).toContainText("Engine failed to start");
   await expect(game.error).toContainText("The ROM was not opened because the engine is not running.");
   await expect(game.status).toHaveText("");
+  await expect(game.page.locator("#rom-input")).toBeFocused();
 });
 
 test("the page works again after its ROM worker fails", async ({ game, rom, site }) => {

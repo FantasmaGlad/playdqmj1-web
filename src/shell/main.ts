@@ -51,11 +51,12 @@ function openRoms(view: Window & typeof globalThis, status: StatusView, validato
   const stoppedCopy = new StoppedCopy(() => view.localStorage, (message) => view.console.warn(message));
   const loader = new RomLoader(RomClient.ofWorker(ROM_WORKER_URL), validator, view.navigator.storage, stoppedCopy, events);
   void loader.restore();
+  const input = element(view.document, "rom-input", HTMLInputElement);
   element(view.document, "retry", HTMLButtonElement).addEventListener("click", () => {
     status.resolve("held_rom");
-    void loader.retry();
+    void loader.retry().then((mounted) => { if (!mounted) input.focus(); });
   });
-  bindRomInputs(view, element(view.document, "rom-input", HTMLInputElement), (file) => void loader.open(file));
+  bindRomInputs(view, input, (file) => void loader.open(file));
   return loader;
 }
 
