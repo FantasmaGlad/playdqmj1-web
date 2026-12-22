@@ -27,7 +27,7 @@
 
 ## Installer
 
-Chaque [version](https://github.com/FantasmaGlad/playdqmj1-web/releases) contient le site en une archive. Ses notes donnent les commandes qui contrôlent la signature, la somme et la provenance. Sur un hôte préparé par [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), lancez `playdqmj1-install web`.
+Chaque [version](https://github.com/FantasmaGlad/playdqmj1-web/releases) contient le site en une archive. Ses notes donnent les commandes qui contrôlent la signature, la somme et la provenance avec la [clé des versions](https://security.dqmj1.wiki/fr/). Sur un hôte préparé par [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), lancez `playdqmj1-install web`.
 
 Depuis les sources, avec pnpm, Rust, la version de Node.js et le commit de [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) fixés par `package.json` :
 

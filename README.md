@@ -27,7 +27,7 @@
 
 ## Install
 
-Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds the site in one archive. Its notes give the commands that check the signature, the checksum and the provenance. On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
+Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds the site in one archive. Its notes give the commands that check the signature, the checksum and the provenance with the [release key](https://security.dqmj1.wiki). On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
 
 From source, with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
 
@@ -59,4 +59,4 @@ Read the [contributing guide](docs/CONTRIBUTING.md) and the [code of conduct](do
 
 ## License
 
-MIT: [LICENSE](LICENSE). It does not cover the cover art or the game Dragon Quest Monsters: Joker, whose rights are all reserved to SQUARE ENIX. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.
+MIT: [LICENSE](LICENSE). It covers neither the cover art nor the game Dragon Quest Monsters: Joker: all rights to both belong to SQUARE ENIX. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.
