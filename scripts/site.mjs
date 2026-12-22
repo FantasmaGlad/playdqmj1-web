@@ -7,7 +7,7 @@ import { compressTree, servedBytes } from "./compress.mjs";
 import { writeCrawlFiles } from "./crawl.mjs";
 import { stageModules, typecheckAgainstModules } from "./engine-modules.mjs";
 import { replaceTree } from "./file-tree.mjs";
-import { rewritePages } from "./pages.mjs";
+import { writePages } from "./pages.mjs";
 import { renderNginxHeaders } from "./security-headers.mjs";
 
 const MAX_BROTLI_BYTES = 102_400;
@@ -39,7 +39,7 @@ export async function buildSite(pkg, engine) {
   typecheckAgainstModules();
   rmSync(STAGE, { recursive: true, force: true });
   cpSync("public", STAGE, { recursive: true });
-  rewritePages(STAGE, await bundle(modules, STAGE));
+  writePages(STAGE, await bundle(modules, STAGE));
   writeCrawlFiles(STAGE);
   writeFileSync(join(STAGE, "version.json"), `${JSON.stringify({ version, client })}\n`, "utf8");
   compressTree(STAGE);

@@ -17,13 +17,14 @@ const TYPES = {
   ".xml": /^(application|text)\/xml\b/,
 };
 const SECURITY_CONTACT = ".well-known/security.txt";
+const MISSING_PAGE = "404.html";
 const ABSENT_ASSET = "/assets/absent-00000000.js";
 const EDGE_NOT_CACHED = new Set([undefined, "BYPASS", "DYNAMIC", "MISS"]);
 const MIN_CONTACT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 function servedFiles(root) {
-  const files = filesUnder(root).filter((file) => !/\.(br|gz)$/.test(file));
+  const files = filesUnder(root).filter((file) => !/\.(br|gz)$/.test(file) && relative(root, file) !== MISSING_PAGE);
   return files.map((file) => {
     const path = `/${relative(root, file).replace(/(^|\/)index\.html$/, "")}`;
     const type = TYPES[extname(file)];
@@ -65,8 +66,9 @@ async function compareResource(origin, expected) {
   return { response, found };
 }
 
-async function compareAbsentAsset(origin) {
-  const expected = { path: ABSENT_ASSET, status: 404, cache: NOT_CACHED };
+async function compareAbsentAsset(origin, root) {
+  const body = readFileSync(join(root, MISSING_PAGE));
+  const expected = { path: ABSENT_ASSET, status: 404, type: TYPES[".html"], cache: NOT_CACHED, body };
   await compareResource(origin, expected);
   const { response, found } = await compareResource(origin, expected);
   const edge = response.headers["cf-cache-status"];
@@ -88,7 +90,7 @@ export async function checkSite({ origin, root, now, report }) {
     else report(`${path} ${response.status} ${response.encoding ?? "identity"} ${response.receivedBytes} bytes`);
   };
   for (const expected of servedFiles(root)) record(expected.path, await compareResource(origin, expected));
-  record(ABSENT_ASSET, await compareAbsentAsset(origin));
+  record(ABSENT_ASSET, await compareAbsentAsset(origin, root));
   const days = contactDays(root, now);
   if (days < MIN_CONTACT_DAYS) failures.push(`/${SECURITY_CONTACT}: expires in ${days} days, renew it ${MIN_CONTACT_DAYS} days ahead`);
   else report(`/${SECURITY_CONTACT} expires in ${days} days`);

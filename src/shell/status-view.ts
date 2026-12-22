@@ -1,5 +1,9 @@
+import { fill, type Values } from "../locales/message.ts";
+import type { ShellText } from "../locales/text.ts";
+
 const NOTICE_MS = 6_000;
 
+export type ShellMessage = keyof ShellText;
 export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio" | "display";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
@@ -22,18 +26,21 @@ export class StatusView {
 
   constructor(
     private readonly dom: StatusDom,
+    private readonly text: ShellText,
     private readonly view: Window & typeof globalThis,
   ) {
     dom.reload.addEventListener("click", () => view.location.reload());
   }
 
-  say(message: string): void {
+  say(name: ShellMessage, values?: Values): void {
+    const message = fill(this.text[name], values);
     this.view.console.info(message);
     if (this.dom.panel.hidden) this.notify(message);
     else this.dom.status.textContent = message;
   }
 
-  fail(source: ErrorSource, message: string): void {
+  fail(source: ErrorSource, name: ShellMessage, values?: Values): void {
+    const message = fill(this.text[name], values).trim();
     this.view.console.error(message);
     this.errors.set(source, message);
     if (!BESIDE_PROGRESS.includes(source)) this.dom.status.textContent = "";

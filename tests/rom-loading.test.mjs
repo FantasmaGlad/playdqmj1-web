@@ -9,6 +9,7 @@ import { recordName } from "../build/js/shell/rom-protocol.js";
 import { StoppedCopy } from "../build/js/shell/stopped-copy.js";
 import { FakePort } from "./fakes/port.mjs";
 import { FakeStorage } from "./fakes/shell.mjs";
+import { said as english } from "./fakes/text.mjs";
 
 const SHA256 = "ab".repeat(32);
 const COPY = recordName({ size: 1, sha256: SHA256 });
@@ -21,12 +22,12 @@ function romReply(id, bytes) {
 
 function events(said = []) {
   return {
-    progress: (message) => said.push(message),
+    reading: () => said.push(english("reading")),
     prompt: () => said.push("prompt"),
     mounted: ({ files }) => said.push(`mounted ${files}`),
-    failed: (message, stored) => said.push(`${stored ? "stored" : "selected"}: ${message}`),
+    failed: (message, cause, stored) => said.push(`${stored ? "stored" : "selected"}: ${english(message, cause)}`),
     heldBack: () => said.push("held back"),
-    notKept: (message) => said.push(`storage: ${message}`),
+    notKept: (cause) => said.push(`storage: ${english("not_kept", cause)}`),
     log: (message) => said.push(message),
   };
 }

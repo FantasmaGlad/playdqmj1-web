@@ -55,10 +55,10 @@ export class Shell implements KeyTarget, BridgeHost {
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => void this.setSetting("display_mode", "adaptive"),
-      failed: (message) => this.status.fail("display", message),
+      failed: (message, cause = "") => this.status.fail("display", message, { cause }),
     });
     this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
-      failed: (message) => this.status.fail("audio", message),
+      failed: (message, cause) => this.status.fail("audio", message, { cause }),
       working: () => this.status.resolve("audio"),
       log: (message) => view.console.warn(message),
     });
@@ -79,7 +79,7 @@ export class Shell implements KeyTarget, BridgeHost {
       const summary = await this.session.probe_gpu_for_canvas(this.parts.canvas);
       this.backend = this.parts.validator.parse<GpuSummary>("gpu_summary", summary).backend;
     } catch (error) {
-      this.status.fail("gpu", `GPU unavailable: ${describe(error)}`);
+      this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
     this.restore(stored, ["display_mode"]);
     bindKeyboard(this.view, this);
@@ -145,14 +145,14 @@ export class Shell implements KeyTarget, BridgeHost {
 
   private stopped(error: unknown): void {
     this.parts.loader.engineLost();
-    this.status.fail("engine", `Engine stopped: ${describe(error)}`);
+    this.status.fail("engine", "engine_stopped", { cause: describe(error) });
   }
 
   private handle(event: UiEvent): void {
     if (event.event === "copy_snapshot") {
       this.view.navigator.clipboard.writeText(JSON.stringify(event.snapshot)).then(
-        () => this.status.say("Diagnostics copied"),
-        (error: unknown) => this.status.say(`Copy failed: ${describe(error)}`),
+        () => this.status.say("copied"),
+        (error: unknown) => this.status.say("copy_failed", { cause: describe(error) }),
       );
       return;
     }
@@ -172,7 +172,8 @@ export class Shell implements KeyTarget, BridgeHost {
 
   private openDual(): boolean {
     if (this.backend === DUAL_BACKEND) return this.dual.open();
-    this.status.fail("display", `Dual Window needs WebGPU, the display uses ${this.backend ?? "no GPU"}`);
+    if (this.backend === null) this.status.fail("display", "dual_needs_gpu");
+    else this.status.fail("display", "dual_needs_webgpu", { backend: this.backend });
     return false;
   }
 

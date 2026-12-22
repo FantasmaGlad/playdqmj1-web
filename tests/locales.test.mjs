@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { DEFAULT_LOCALE, LOCALES } from "../src/locales/index.ts";
+import { fill, pageText } from "../src/locales/message.ts";
+
+const NAMES = /PlayDQMJ1|WebGL 2|F3|3D|2 (つ目の)?ウィンドウ|2 つ目/g;
+
+function leaves(value, path = "") {
+  if (typeof value === "string") return [[path, value]];
+  return Object.entries(value).flatMap(([key, item]) => leaves(item, `${path}/${key}`));
+}
+
+const wording = ({ lang, territory, name, ...locale }) => leaves(locale);
+
+test("a language says everything that the default one says", () => {
+  const expected = wording(DEFAULT_LOCALE).map(([path]) => path);
+  for (const locale of LOCALES) {
+    assert.deepEqual(wording(locale).map(([path]) => path), expected, locale.lang);
+    for (const [path, text] of wording(locale)) assert.ok(text.trim() === text && text !== "", `${locale.lang} ${path}`);
+  }
+});
+
+test("each sentence keeps the values and the figures of the default language", () => {
+  const facts = (text) => [text.match(/\{\w+\}/g)?.toSorted() ?? [], text.replace(NAMES, "").match(/\d+/g) ?? []];
+  const expected = wording(DEFAULT_LOCALE);
+  for (const locale of LOCALES) {
+    for (const [index, [path, text]] of wording(locale).entries()) {
+      assert.deepEqual(facts(text), facts(expected[index][1]), `${locale.lang} ${path}`);
+    }
+  }
+});
+
+test("a language has a standard tag, a territory and its own name", () => {
+  for (const { lang, territory, name } of LOCALES) {
+    assert.deepEqual(Intl.getCanonicalLocales(territory.replace("_", "-")), [territory.replace("_", "-")]);
+    assert.ok(territory.startsWith(`${lang}_`));
+    assert.equal(new Intl.DisplayNames(lang, { type: "language" }).of(lang)?.toLowerCase(), name.toLowerCase());
+  }
+});
+
+test("a sentence takes its values and shows the ones that are missing", () => {
+  assert.equal(fill("Indexing {game} ({files} files)", { game: "AJRP", files: 3845 }), "Indexing AJRP (3845 files)");
+  assert.equal(fill("Engine stopped: {cause}"), "Engine stopped: {cause}");
+  assert.equal(fill("{cause}", { cause: "{files}", files: 1 }), "{files}");
+});
+
+test("a page without its text is refused", () => {
+  const page = (block) => ({ getElementById: (id) => (id === "text" ? block : null) });
+  assert.deepEqual(pageText(page({ textContent: '{"reading":"Reading ROM"}' })), { reading: "Reading ROM" });
+  for (const block of [null, { textContent: "" }]) assert.throws(() => pageText(page(block)), /holds no text/);
+});

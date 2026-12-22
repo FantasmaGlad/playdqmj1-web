@@ -3,6 +3,8 @@ import init, { PlayDqmj1Session } from "playdqmj1-wasm";
 import wasmUrl from "playdqmj1-wasm-binary";
 import workletWasmUrl from "playdqmj1-worklet-binary";
 
+import { pageText } from "../locales/message.ts";
+import type { ShellText } from "../locales/text.ts";
 import type { AudioAssets } from "./audio.js";
 import { installBridge } from "./bridge.js";
 import { ContractValidator } from "./contract.js";
@@ -74,8 +76,8 @@ async function startEngine(
 }
 
 async function boot(view: Window & typeof globalThis): Promise<void> {
-  const status = new StatusView(statusDom(view.document), view);
-  status.say("Loading engine");
+  const status = new StatusView(statusDom(view.document), pageText<ShellText>(view.document), view);
+  status.say("loading_engine");
   try {
     const validator = new ContractValidator(schema);
     const loader = openRoms(view, status, validator);
@@ -84,7 +86,7 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
       throw error;
     });
   } catch (error) {
-    status.fail("engine", `Engine failed to start: ${describe(error)}`);
+    status.fail("engine", "engine_start_failed", { cause: describe(error) });
   }
 }
 

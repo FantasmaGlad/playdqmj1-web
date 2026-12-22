@@ -1,5 +1,6 @@
 import { type SynthCommand, SYNTH_PROCESSOR, type SynthOptions } from "./audio-protocol.js";
 import { describe, errorDetail } from "./rom-protocol.js";
+import type { ShellMessage } from "./status-view.js";
 
 export interface AudioMessage {
   tag(): number;
@@ -21,7 +22,7 @@ export interface AudioAssets {
 }
 
 export interface AudioEvents {
-  failed(message: string): void;
+  failed(message: ShellMessage, cause: string): void;
   working(): void;
   log(message: string): void;
 }
@@ -114,7 +115,7 @@ export class AudioOutput {
     node.port.onmessage = (event: MessageEvent<unknown>) => {
       if (node !== this.node || !(event.data instanceof Uint32Array)) return;
       if (this.sink.report_audio(event.data)) this.events.working();
-      else this.announce("Audio report rejected by the engine");
+      else this.announce("audio_report_rejected");
     };
     node.onprocessorerror = (event) => this.fail(context, errorDetail(event, "the audio processor stopped"));
     node.connect(context.destination);
@@ -126,7 +127,7 @@ export class AudioOutput {
   private post(node: AudioWorkletNode, { tag, payload, start, end }: SentCommand): void {
     const rom = this.rom();
     if (end > 0 && (!rom || end > rom.length)) {
-      this.announce("Sound archive outside the loaded ROM");
+      this.announce("audio_archive_outside");
       return;
     }
     const bytes = end > 0 && rom ? rom.slice(start, end) : payload.slice();
@@ -157,15 +158,16 @@ export class AudioOutput {
     }
     this.retryAt = now + this.retryDelay;
     this.retryDelay = Math.min(Math.max(this.retryDelay * 2, SECOND_RETRY_MS), LONGEST_RETRY_MS);
-    this.announce(`Audio unavailable: ${describe(error)}`);
+    this.announce("audio_unavailable", describe(error));
   }
 
-  private announce(cause: string): void {
-    if (this.announced.has(cause)) {
-      this.events.log(cause);
+  private announce(message: ShellMessage, cause = ""): void {
+    const line = cause === "" ? message : `${message}: ${cause}`;
+    if (this.announced.has(line)) {
+      this.events.log(line);
       return;
     }
-    this.announced.add(cause);
-    this.events.failed(cause);
+    this.announced.add(line);
+    this.events.failed(message, cause);
   }
 }

@@ -192,24 +192,3 @@ test("a crashed ROM worker rejects every pending request", async () => {
     await assert.rejects(request, (error) => error instanceof RomError && error.stage === "worker" && /bad module/.test(error.message));
   }
 });
-
-test("pages load hashed bundles only and the game page names the project", () => {
-  const home = readFileSync("public/index.html", "utf8");
-  assert.match(home, /<title>PlayDQMJ1<\/title>/);
-  assert.match(home, /src="\/assets\/shell\.js"/);
-  assert.match(readFileSync("public/secondary.html", "utf8"), /id="bottom-screen"/);
-  assert.doesNotMatch(home, /<select|f3-overlay|gpu-canvas-secondary/);
-  assert.match(home, /<section id="panel"[\s\S]*<noscript>[\s\S]*<\/section>/);
-});
-
-test("every page has its own description and canonical address", () => {
-  const pages = { "/": "index.html", "/secondary.html": "secondary.html" };
-  for (const route of ["leaderboards", "replays", "status"]) pages[`/${route}`] = `${route}/index.html`;
-  const descriptions = Object.entries(pages).map(([address, file]) => {
-    const html = readFileSync(`public/${file}`, "utf8");
-    assert.equal(/<link rel="canonical" href="([^"]+)" \/>/.exec(html)?.[1], address);
-    return /<meta name="description" content="([^"]{30,160})" \/>/.exec(html)?.[1];
-  });
-  assert.equal(new Set(descriptions).size, descriptions.length);
-  assert.equal(descriptions.includes(undefined), false);
-});

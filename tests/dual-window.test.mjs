@@ -4,6 +4,7 @@ import test from "node:test";
 import { DualWindow } from "../build/js/shell/dual-window.js";
 import { FakePopup, FakeResizeObserver } from "./fakes/dom.mjs";
 import { cached, mountShell } from "./fakes/shell.mjs";
+import { said as english } from "./fakes/text.mjs";
 
 async function dual() {
   const mounted = mountShell(cached);
@@ -94,7 +95,7 @@ test("a bottom screen that cannot be attached is closed before its owner hears o
   const dual = new DualWindow(surface, { open: () => popup.window }, {
     attached: () => heard.push("attached"),
     closed: () => heard.push(`closed ${popup.closed}`),
-    failed: (message) => heard.push(message),
+    failed: (message, cause) => heard.push(english(message, cause)),
   });
   assert.equal(dual.open(), true);
   dual.frame();

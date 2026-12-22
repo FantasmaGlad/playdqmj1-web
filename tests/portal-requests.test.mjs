@@ -1,20 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { setImmediate as nextTick } from "node:timers/promises";
 import test from "node:test";
 
 import { getPage, PortalError } from "../build/js/portal/request.js";
-
-test("portal links preserve the game and pages load no game runtime", () => {
-  const home = readFileSync("public/index.html", "utf8");
-  for (const route of ["leaderboards", "replays", "status"]) {
-    const page = readFileSync(`public/${route}/index.html`, "utf8");
-    assert.match(home, new RegExp(`href="/${route}" target="_blank" rel="noopener"`));
-    assert.match(page, new RegExp(`data-page="${route}"`));
-    assert.match(page, /src="\/assets\/portal.js"/);
-    assert.doesNotMatch(page, /wasm|\/shell\//i);
-  }
-});
+import { portal as text } from "./fakes/text.mjs";
 
 test("responses must be valid UTF-8 JSON within the decoded size limit", async (t) => {
   const signal = new AbortController().signal;
@@ -50,7 +39,7 @@ test("expired cursors, temporary outages and rate limits are actionable", async 
   const signal = new AbortController().signal;
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 409 }));
   const load = () => getPage("/api/v1/leaderboards", () => null, signal, "server");
-  await assert.rejects(load(), { status: 409, message: /first page/ });
+  await assert.rejects(load(), { status: 409, reason: "expired" });
   for (const [code, seconds, waitMs] of [
     [429, "4", 4000], [503, "15", 15000], [429, "?", 60000], [429, "-5", 60000],
     [429, "9999999999", 60000], [503, "9".repeat(400), 60000], [429, new Date(Date.now() + 86_400_000).toUTCString(), 60000],
@@ -87,6 +76,7 @@ class Element extends EventTarget {
 
 function mount(t, page, hidden = false) {
   const elements = { refresh: new Element(), message: new Element(), results: new Element(), pager: new Element() };
+  elements.text = Object.assign(new Element(), { textContent: JSON.stringify(text) });
   if (page !== "status") {
     Object.assign(elements, { next: new Element(), previous: new Element(), position: new Element() });
   }
@@ -435,15 +425,4 @@ test("a page opened in the background asks the server when it is displayed", asy
   hide(false);
   await nextTick();
   assert.deepEqual(requestModes(fetch), ["same-origin"]);
-});
-
-test("each page preloads its first API responses", () => {
-  const expected = {
-    leaderboards: ["/api/v1/leaderboards?league=vanilla"], replays: ["/api/v1/replays"], status: ["/api/v1/status", "/api/v1/stats"],
-  };
-  for (const [route, urls] of Object.entries(expected)) {
-    const html = readFileSync(`public/${route}/index.html`, "utf8");
-    const links = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="fetch" crossorigin \/>/g)].map((match) => match[1]);
-    assert.deepEqual(links, urls);
-  }
 });
