@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 
 import { tarball } from "./archive.mjs";
 import { filesUnder } from "./file-tree.mjs";
+import { billOfMaterials } from "./sbom.mjs";
 import { APEX_OUT, buildSite, HEADERS_OUT, SITE_OUT } from "./site.mjs";
 import { uncommittedFiles } from "./uncommitted.mjs";
 
@@ -33,14 +34,17 @@ function stageLicenses(engine) {
   copyFileSync("LICENSE", join(STAGE, "licenses/site/LICENSE"));
 }
 
-function stage(pkg, commit, engine) {
+function describe(pkg, commit) {
+  return { version: pkg.version, commit, client: pkg.config.client_revision, node: pkg.config.node_version };
+}
+
+function stage(origin, engine) {
   rmSync(STAGE, { recursive: true, force: true });
   mkdirSync(STAGE, { recursive: true });
   cpSync(SITE_OUT, join(STAGE, "site"), { recursive: true });
   cpSync(APEX_OUT, join(STAGE, "apex"), { recursive: true });
   copyFileSync(HEADERS_OUT, join(STAGE, "headers.conf"));
   stageLicenses(engine);
-  const origin = { version: pkg.version, commit, client: pkg.config.client_revision, node: pkg.config.node_version };
   writeFileSync(join(STAGE, "version.json"), `${JSON.stringify(origin, null, 2)}\n`, "utf8");
 }
 
@@ -55,9 +59,14 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const engine = process.env.PLAYDQMJ1_WASM_DIR;
 requireReproducibleInputs(pkg);
 await buildSite(pkg, engine);
-stage(pkg, git("rev-parse", "HEAD"), engine);
+const origin = describe(pkg, git("rev-parse", "HEAD"));
+const date = Number(git("log", "-1", "--format=%ct"));
+stage(origin, engine);
 const names = writeChecksums();
-const archive = tarball(STAGE, names, Number(git("log", "-1", "--format=%ct")));
+const archive = tarball(STAGE, names, date);
 const file = `build/${pkg.name}-${pkg.version}.tar.zst`;
 writeFileSync(file, archive);
+const crates = readFileSync(join(engine, "licenses/crates.tsv"), "utf8");
+const materials = billOfMaterials({ name: pkg.name, date, crates, ...origin });
+writeFileSync(`build/${pkg.name}-${pkg.version}.cdx.json`, `${JSON.stringify(materials, null, 2)}\n`, "utf8");
 console.log(`package ok (file=${file}, files=${names.length}, bytes=${archive.length}, sha256=${sha256(archive)})`);

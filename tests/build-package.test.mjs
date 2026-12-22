@@ -8,6 +8,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 import { tarball } from "../scripts/archive.mjs";
 import { copyCrateLicense } from "../scripts/crate-license.mjs";
+import { billOfMaterials } from "../scripts/sbom.mjs";
 import { uncommittedFiles } from "../scripts/uncommitted.mjs";
 
 const DATE = 1_700_000_000;
@@ -58,6 +59,23 @@ test("a name that does not fit the tar header is refused", (t) => {
   for (const [name, cause] of [["n".repeat(101), /longer than 100 bytes/], ["\u00e9.txt", /outside printable ASCII/], ["a b", /outside printable ASCII/]]) {
     writeFileSync(join(root, name), "");
     assert.throws(() => tarball(root, [name], DATE), cause);
+  }
+});
+
+test("the bill of materials names every crate, its license and the commit", () => {
+  const origin = { name: "playdqmj1-web", version: "1.2.3", commit: "a".repeat(40), client: "b".repeat(40), date: DATE };
+  const crates = "playdqmj1-gfx\t0.1.0\tMIT\nwgpu\t31.0.0\tMIT/Apache-2.0\n";
+  const materials = billOfMaterials({ ...origin, crates });
+  assert.deepEqual(billOfMaterials({ ...origin, crates }), materials);
+  assert.equal(materials.metadata.timestamp, "2023-11-14T22:13:20.000Z");
+  assert.equal(materials.metadata.component.purl, `pkg:github/fantasmaglad/playdqmj1-web@${"a".repeat(40)}`);
+  assert.deepEqual(materials.components.map(({ purl, licenses }) => [purl, licenses[0].expression]), [
+    [undefined, "MIT"],
+    ["pkg:cargo/wgpu@31.0.0", "MIT OR Apache-2.0"],
+  ]);
+  assert.deepEqual(materials.dependencies[0].dependsOn, ["playdqmj1-gfx@0.1.0", "wgpu@31.0.0"]);
+  for (const line of ["wgpu\t31.0.0\t\n", "wgpu 31.0.0 MIT\n", ""]) {
+    assert.throws(() => billOfMaterials({ ...origin, crates: line }), /is not a crate, a version and a license/);
   }
 });
 
