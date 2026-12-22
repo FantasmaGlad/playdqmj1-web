@@ -9,16 +9,27 @@ interface WorkerScope {
 
 const scope = globalThis as unknown as WorkerScope;
 
+type StoreRequest = Exclude<RomRequest, { readonly kind: "open_file" }>;
+
 class RomService {
   private storing: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly cache: RomCache) {}
 
   async serve(request: RomRequest): Promise<RomReply> {
+    if (request.kind !== "open_file") return this.inOrder(() => this.store(request));
+    return { id: request.id, kind: "rom", bytes: (await readBlob(request.file)).buffer, name: null };
+  }
+
+  private inOrder<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.storing.then(work, work);
+    this.storing = result;
+    return result;
+  }
+
+  private async store(request: StoreRequest): Promise<RomReply> {
     const { id } = request;
     switch (request.kind) {
-      case "open_file":
-        return { id, kind: "rom", bytes: (await readBlob(request.file)).buffer, name: null };
       case "open_cached": {
         const rom = await this.cache.open();
         return rom ? { id, kind: "rom", bytes: rom.bytes.buffer, name: rom.name } : { id, kind: "empty" };
@@ -29,14 +40,8 @@ class RomService {
         await this.cache.discard(request.name);
         return { id, kind: "discarded" };
       case "keep":
-        return this.inOrder(() => this.keep(id, request.file));
+        return this.keep(id, request.file);
     }
-  }
-
-  private inOrder<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.storing.then(work, work);
-    this.storing = result;
-    return result;
   }
 
   private async keep(id: number, file: Blob): Promise<RomReply> {

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { recordName } from "../build/js/shell/rom-protocol.js";
 import { FakeOpfs } from "./fakes/opfs.mjs";
-import { loadWorker } from "./fakes/worker.mjs";
+import { loadWorker, posted } from "./fakes/worker.mjs";
 
 const opfs = new FakeOpfs();
 const ask = await loadWorker(opfs);
@@ -32,6 +32,23 @@ function reset(...stored) {
 test("the ROM worker answers an invalid request with an error", async () => {
   for (const request of [{ id: 6, kind: "open_file", file: "rom.nds" }, { id: 7, kind: "delete" }]) {
     assert.deepEqual(await ask(request), { id: request.id, kind: "error", stage: "request", detail: "not a ROM request" });
+  }
+});
+
+test("the ROM worker ignores a message that another origin sent", async (t) => {
+  reset();
+  const errors = t.mock.method(console, "error", () => {});
+  ask.deliver({ origin: "https://example.org", data: { id: 77, kind: "open_cached" } });
+  await ask({ kind: "open_cached" });
+  assert.equal(posted.some(({ reply }) => reply.id === 77), false);
+  assert.equal(errors.mock.callCount(), 1);
+});
+
+test("the bytes of a ROM are handed over without a copy", async () => {
+  reset(other);
+  for (const request of [{ kind: "open_cached" }, { kind: "open_file", file: new Blob([other]) }]) {
+    const { bytes } = await ask(request);
+    assert.equal(posted.at(-1).transfer[0], bytes);
   }
 });
 
@@ -134,6 +151,16 @@ test("close requests to keep files store them in order", async () => {
   reset();
   await Promise.all([ask({ id: 1, kind: "keep", file: new Blob([good]) }), ask({ id: 2, kind: "keep", file: new Blob([other]) })]);
   assert.deepEqual(opfs.names(), [nameOf(other)]);
+});
+
+test("a ROM kept while its altered copy is verified replaces that copy", async () => {
+  reset();
+  opfs.put(nameOf(good), good.with(5, 2));
+  const [verified, kept] = await Promise.all([ask({ kind: "verify", name: nameOf(good) }), ask({ kind: "keep", file: new Blob([good]) })]);
+  assert.deepEqual([verified.kind, verified.stage], ["error", "integrity"]);
+  assert.equal(kept.storageError, null);
+  assert.deepEqual(opfs.names(), [nameOf(good)]);
+  assert.equal((await ask({ kind: "verify", name: nameOf(good) })).kind, "digest");
 });
 
 test("a truncated, empty or altered copy is removed with its cause", async () => {
