@@ -1,11 +1,11 @@
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import { build } from "esbuild";
 
 import { ENGINE_FILES } from "./engine-modules.mjs";
 
-function options(modules, out) {
-  const engine = {
+function enginePlugin(modules) {
+  return {
     name: "engine",
     setup(builder) {
       builder.onResolve({ filter: /^playdqmj1-(wasm|worklet|contract)(-binary)?$/ }, (args) => ({
@@ -13,6 +13,9 @@ function options(modules, out) {
       }));
     },
   };
+}
+
+function options(out) {
   return {
     bundle: true,
     format: "esm",
@@ -27,14 +30,13 @@ function options(modules, out) {
     loader: { ".wasm": "file" },
     metafile: true,
     logLevel: "warning",
-    plugins: [engine],
   };
 }
 
 function outputsByEntry(result, out) {
   const found = {};
   for (const [path, output] of Object.entries(result.metafile.outputs)) {
-    const url = path.slice(out.length);
+    const url = `/${relative(out, path)}`;
     if (output.entryPoint) found[output.entryPoint] = url;
     else if (path.endsWith(".wasm")) found[path.replace(/^.*\/(.*)-[A-Z0-9]+\.wasm$/, "$1.wasm")] = url;
   }
@@ -42,7 +44,7 @@ function outputsByEntry(result, out) {
 }
 
 export async function bundle(modules, out) {
-  const base = options(modules, out);
+  const base = { ...options(out), plugins: [enginePlugin(modules)] };
   const run = async (settings) => outputsByEntry(await build({ ...base, ...settings }), out);
   const workers = await run({
     entryPoints: { "rom-worker": "src/shell/rom-worker.ts", "audio-worklet": "src/shell/worklet.ts" },
@@ -61,4 +63,8 @@ export async function bundle(modules, out) {
     wasm: scripts["playdqmj1_wasm_bg.wasm"],
     worklet: scripts["playdqmj1_worklet_bg.wasm"],
   };
+}
+
+export async function bundleStyle(entry, out) {
+  return outputsByEntry(await build({ ...options(out), entryPoints: [entry] }), out)[entry];
 }

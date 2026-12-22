@@ -24,13 +24,13 @@ for (const file of tsFiles) {
   }
 }
 
-for (const page of PAGES) {
-  const html = readFileSync(join("public", page), "utf8");
-  if (/https?:\/\//i.test(html)) {
-    errors.push(`public/${page}: external URLs are forbidden`);
+for (const file of [...PAGES.map((page) => join("public", page)), "apex/index.html"]) {
+  const html = readFileSync(file, "utf8");
+  if (/https?:\/\/(?!(?:play\.)?dqmj1\.wiki\/)/i.test(html)) {
+    errors.push(`${file}: external URLs are forbidden`);
   }
   if (/src="\/js\/|href="\/[a-z-]+\.css"/.test(html)) {
-    errors.push(`public/${page}: scripts and styles must come from the hashed /assets/ bundle`);
+    errors.push(`${file}: scripts and styles must come from the hashed /assets/ bundle`);
   }
 }
 
