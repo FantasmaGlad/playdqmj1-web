@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import { bundle } from "../scripts/bundle.mjs";
-import { stageModules } from "../scripts/engine-modules.mjs";
+import { ENGINE_FILES, ENGINE_TYPINGS, stageModules } from "../scripts/engine-modules.mjs";
 
 const pinned = JSON.parse(readFileSync("package.json", "utf8")).config.client_revision;
 
@@ -33,4 +33,9 @@ test("engine modules from another client revision are refused", (t) => {
   t.after(() => rmSync(scratch, { recursive: true, force: true }));
   assert.throws(() => stageModules(undefined, pinned), /PLAYDQMJ1_WASM_DIR must point/);
   assert.throws(() => stageModules(scratch, pinned), /playdqmj1_wasm\.js is missing/);
+  for (const file of [...Object.values(ENGINE_FILES), ...Object.values(ENGINE_TYPINGS)]) writeFileSync(join(scratch, file), "");
+  assert.throws(() => stageModules(scratch, pinned), /come from client unknown, package\.json pins/);
+  const other = "f".repeat(40);
+  writeFileSync(join(scratch, "client-revision"), `${other}\n`);
+  assert.throws(() => stageModules(scratch, pinned), new RegExp(`come from client ${other}`));
 });

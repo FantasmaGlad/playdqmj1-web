@@ -12,7 +12,7 @@ export const ENGINE_FILES = {
   "playdqmj1-worklet-binary": "playdqmj1_worklet_bg.wasm",
   "playdqmj1-contract": "contract-v0.schema.json",
 };
-const TYPINGS = {
+export const ENGINE_TYPINGS = {
   "playdqmj1-wasm": "playdqmj1_wasm.d.ts",
   "playdqmj1-worklet": "playdqmj1_worklet.d.ts",
 };
@@ -20,7 +20,7 @@ const TYPINGS = {
 export function stageModules(source, pinned) {
   if (!source) throw new Error("PLAYDQMJ1_WASM_DIR must point to the built client module (scripts/build-wasm.sh)");
   const root = resolve(source);
-  const files = [...Object.values(ENGINE_FILES), ...Object.values(TYPINGS)];
+  const files = [...Object.values(ENGINE_FILES), ...Object.values(ENGINE_TYPINGS)];
   for (const file of files) {
     if (!existsSync(join(root, file))) throw new Error(`${join(root, file)} is missing`);
   }
@@ -34,7 +34,7 @@ export function stageModules(source, pinned) {
 }
 
 export function typecheckAgainstModules() {
-  const paths = Object.fromEntries(Object.entries(TYPINGS).map(([name, file]) => [name, [`./engine/${file}`]]));
+  const paths = Object.fromEntries(Object.entries(ENGINE_TYPINGS).map(([name, file]) => [name, [`./engine/${file}`]]));
   const config = {
     extends: "../tsconfig.json",
     compilerOptions: { noEmit: true, paths },

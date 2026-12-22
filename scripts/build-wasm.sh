@@ -18,6 +18,7 @@ if [ -n "$changes" ]; then
 fi
 
 tools=$(mktemp -d)
+staged="$tools/modules"
 trap 'rm -rf "$tools"' EXIT
 
 fetch() {
@@ -35,32 +36,38 @@ fetch "https://github.com/WebAssembly/binaryen/releases/download/version_131/$bi
   b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db "$tools/binaryen.tgz"
 tar -xzf "$tools/binaryen.tgz" -C "$tools" "$binaryen/bin/wasm-opt"
 
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+sysroot=$(cd "$client" && rustc --print sysroot)
+
 build_modules() {
-  local sysroot commit flags
-  sysroot=$(rustc --print sysroot)
+  local commit flags
   commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
   flags=(
-    "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    "--remap-path-prefix=$cargo_home=/cargo"
     "--remap-path-prefix=$sysroot=/rust"
     "--remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$commit"
     "--remap-path-prefix=$client=/client"
   )
-  RUSTC_WRAPPER='' CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}") cargo build \
+  RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}") cargo build \
     -p playdqmj1-wasm -p playdqmj1-worklet --target wasm32-unknown-unknown --release --locked \
     --target-dir "$target"
 }
 
 (cd "$client" && build_modules)
 
-mkdir -p "$out"
+mkdir "$staged"
 for module in playdqmj1_wasm playdqmj1_worklet; do
-  "$tools/$bindgen/wasm-bindgen" --target web --out-dir "$out" \
+  "$tools/$bindgen/wasm-bindgen" --target web --out-dir "$staged" \
     "$target/wasm32-unknown-unknown/release/$module.wasm"
   "$tools/$binaryen/bin/wasm-opt" -Oz --strip-debug --enable-bulk-memory \
     --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
-    --enable-reference-types --enable-multivalue "$out/${module}_bg.wasm" -o "$out/${module}_bg.wasm"
+    --enable-reference-types --enable-multivalue "$staged/${module}_bg.wasm" -o "$staged/${module}_bg.wasm"
 done
-cp "$client/schema/contract-v0.schema.json" "$out/"
-node "$scripts/engine-licenses.mjs" "$client" "$out/licenses"
+cp "$client/schema/contract-v0.schema.json" "$staged/"
+"$scripts/check-local-paths.sh" "$cargo_home:$sysroot:$client:$tools" "$staged"/*.*
+node "$scripts/engine-licenses.mjs" "$client" "$staged/licenses"
+
+mkdir -p "$out"
+rm -rf "$out/client-revision" "$out/licenses"
+cp -R "$staged/." "$out/"
 git -C "$client" rev-parse HEAD > "$out/client-revision"
-"$scripts/check-local-paths.sh" "$out"/*.*

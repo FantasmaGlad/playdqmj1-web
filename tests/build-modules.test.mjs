@@ -13,8 +13,9 @@ function scratch(t) {
 
 test("a module that carries a path of the build host is refused", (t) => {
   const file = join(scratch(t), "module.wasm");
-  const check = () => spawnSync("scripts/check-local-paths.sh", [file], { encoding: "utf8" });
-  for (const path of ["/home/user/.cargo/registry", "/root/.rustup", "/Users/user/src", "C:\\Users\\user"]) {
+  const check = () => spawnSync("scripts/check-local-paths.sh", ["/tmp/tmp.abc/client:/opt/rust", file], { encoding: "utf8" });
+  const paths = ["/home/user/.cargo/registry", "/root/.rustup", "/Users/user/src", "C:\\Users\\user", "/tmp/tmp.abc/client/src", "/opt/rust/lib"];
+  for (const path of paths) {
     writeFileSync(file, Buffer.concat([Buffer.from([0, 0x61, 0x73, 0x6d, 0]), Buffer.from(path), Buffer.from([0])]));
     const result = check();
     assert.equal(result.status, 1, path);
@@ -22,6 +23,7 @@ test("a module that carries a path of the build host is refused", (t) => {
   }
   writeFileSync(file, "\0asm\0/cargo/registry/src/index.crates.io/wgpu/src/lib.rs\0/client/crates/gfx\0");
   assert.equal(check().status, 0);
+  assert.equal(spawnSync("scripts/check-local-paths.sh", [file]).status, 2);
 });
 
 test("a client checkout with uncommitted changes is refused", (t) => {
