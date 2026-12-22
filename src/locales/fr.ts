@@ -18,7 +18,7 @@ export const FR: Locale = {
   script_needed: "Activez JavaScript pour charger les résultats.",
   missing: "Cette page n’existe pas.",
   rights:
-    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker sont réservés à SQUARE ENIX.",
+    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker et sa musique appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO.",
   source: "Code source",
   report: "Signaler un problème",
   security: "Sécurité",

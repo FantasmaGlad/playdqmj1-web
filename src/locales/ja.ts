@@ -18,7 +18,7 @@ export const JA: Locale = {
   script_needed: "結果を表示するには JavaScript を有効にしてください。",
   missing: "このページは存在しません。",
   rights:
-    "ファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。『ドラゴンクエストモンスターズ ジョーカー』の権利はすべて SQUARE ENIX が留保しています。",
+    "ファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。『ドラゴンクエストモンスターズ ジョーカー』とその音楽の権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、SUGIYAMA KOBO に帰属します。",
   source: "ソースコード",
   report: "問題を報告する",
   security: "セキュリティ",
