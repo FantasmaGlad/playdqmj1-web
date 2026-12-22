@@ -213,3 +213,12 @@ test("a file already chosen when the listeners are bound is opened", () => {
   assert.equal(drop.defaultPrevented, true);
   assert.deepEqual(opened, ["early.nds", "later.nds", "dropped.nds"]);
 });
+
+test("an engine that stopped does not make a stored ROM look lost", async () => {
+  const said = [];
+  const engine = fakeEngine();
+  engine.set_rom_sha256 = () => { throw new Error("recursive use of an object"); };
+  assert.equal(await attached(new RomClient(() => romPort()), engine, said).open(new Blob(["rom"])), true);
+  await nextTurn();
+  assert.deepEqual(said.slice(1), ["mounted 2", "ROM digest not shown: recursive use of an object"]);
+});

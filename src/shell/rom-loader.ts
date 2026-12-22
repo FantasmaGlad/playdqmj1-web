@@ -136,7 +136,11 @@ export class RomLoader {
   }
 
   private show(engine: RomEngine, generation: number, { sha256 }: RomDigest): void {
-    if (generation !== engine.rom_generation()) return;
-    if (!engine.set_rom_sha256(generation, sha256)) this.events.log("ROM digest rejected by the engine");
+    try {
+      if (generation !== engine.rom_generation()) return;
+      if (!engine.set_rom_sha256(generation, sha256)) this.events.log("ROM digest rejected by the engine");
+    } catch (error) {
+      this.events.log(`ROM digest not shown: ${describe(error)}`);
+    }
   }
 }
