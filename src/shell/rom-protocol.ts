@@ -2,7 +2,7 @@ export const ROM_SLICE_BYTES = 8 << 20;
 export const MAX_ROM_BYTES = 512 << 20;
 export const ROM_CACHE_FILE = "dqmj1-rom.nds";
 
-export type RomStage = "read" | "digest" | "storage";
+export type RomStage = "request" | "read" | "digest" | "storage";
 
 export type RomRequest =
   | { readonly id: number; readonly kind: "open_file"; readonly file: Blob }
@@ -22,10 +22,15 @@ export type RomReply =
   | { readonly id: number; readonly kind: "cleared" }
   | { readonly id: number; readonly kind: "error"; readonly stage: RomStage; readonly detail: string };
 
+export function requestId(value: unknown): number | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id } = value as { id?: unknown };
+  return typeof id === "number" && Number.isSafeInteger(id) && id >= 1 ? id : null;
+}
+
 export function isRomRequest(value: unknown): value is RomRequest {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, kind, file } = value as { id?: unknown; kind?: unknown; file?: unknown };
-  if (!Number.isSafeInteger(id) || (id as number) < 1) return false;
+  if (requestId(value) === null) return false;
+  const { kind, file } = value as { kind?: unknown; file?: unknown };
   if (kind === "open_file") return file instanceof Blob;
   return kind === "open_cached" || kind === "clear";
 }

@@ -3,6 +3,7 @@ import {
   describe,
   hex,
   isRomRequest,
+  requestId,
   ROM_CACHE_FILE,
   ROM_SLICE_BYTES,
   RomFault,
@@ -136,7 +137,9 @@ async function serve(request: RomRequest): Promise<RomReply> {
 scope.addEventListener("message", (event: MessageEvent<unknown>) => {
   const request = event.data;
   if (event.origin !== "" || !isRomRequest(request)) {
-    console.error("ROM worker rejected a message that is not a ROM request");
+    const id = event.origin === "" ? requestId(request) : null;
+    if (id === null) console.error("ROM worker rejected a message without a request identifier");
+    else scope.postMessage({ id, kind: "error", stage: "request", detail: "not a ROM request" }, []);
     return;
   }
   serve(request).then(

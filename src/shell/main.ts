@@ -29,7 +29,7 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
   const dom = queryDom(view.document);
   dom.status.textContent = "Loading engine";
   try {
-    const roms = RomClient.spawn(ROM_WORKER_URL);
+    const roms = RomClient.ofWorker(ROM_WORKER_URL);
     const [, worklet] = await Promise.all([
       init({ module_or_path: view.fetch(wasmUrl) }),
       view.WebAssembly.compileStreaming(view.fetch(workletWasmUrl)),

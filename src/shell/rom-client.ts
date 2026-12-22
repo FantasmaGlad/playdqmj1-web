@@ -27,6 +27,7 @@ export interface RomPort {
   postMessage(message: RomRequest): void;
   addEventListener(type: "message", listener: (event: MessageEvent<RomReply>) => void): void;
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
+  terminate(): void;
 }
 
 function errorDetail(event: Event): string {
@@ -36,16 +37,20 @@ function errorDetail(event: Event): string {
 
 export class RomClient {
   private readonly pending = new Map<number, Pending>();
+  private port: RomPort | null = null;
+  private failure: RomError | null = null;
   private nextId = 1;
 
-  constructor(private readonly port: RomPort) {
-    port.addEventListener("message", (event: MessageEvent<RomReply>) => this.settle(event.data));
-    port.addEventListener("error", (event) => this.failAll(errorDetail(event)));
-    port.addEventListener("messageerror", () => this.failAll("unreadable worker message"));
+  constructor(private readonly spawn: () => RomPort) {
+    this.connect();
   }
 
-  static spawn(url: string): RomClient {
-    return new RomClient(new Worker(url, { type: "module", name: "rom" }));
+  static ofWorker(url: string): RomClient {
+    return new RomClient(() => new Worker(url, { type: "module", name: "rom" }));
+  }
+
+  restart(): void {
+    if (this.failure) this.connect();
   }
 
   async openFile(file: Blob): Promise<LoadedRom> {
@@ -73,11 +78,12 @@ export class RomClient {
   }
 
   private async request(body: RequestBody): Promise<RomReply> {
+    if (this.failure) throw this.failure;
     const id = this.nextId++;
     const reply = await new Promise<RomReply>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       try {
-        this.port.postMessage({ id, ...body });
+        this.port?.postMessage({ id, ...body });
       } catch (error) {
         this.pending.delete(id);
         reject(new RomError("worker", describe(error)));
@@ -94,8 +100,25 @@ export class RomClient {
     entry.resolve(reply);
   }
 
-  private failAll(detail: string): void {
-    for (const entry of this.pending.values()) entry.reject(new RomError("worker", detail));
+  private connect(): void {
+    this.failure = null;
+    try {
+      const port = this.spawn();
+      this.port = port;
+      port.addEventListener("message", (event: MessageEvent<RomReply>) => this.settle(event.data));
+      port.addEventListener("error", (event) => this.fail(port, errorDetail(event)));
+      port.addEventListener("messageerror", () => this.fail(port, "unreadable worker message"));
+    } catch (error) {
+      this.fail(null, describe(error));
+    }
+  }
+
+  private fail(port: RomPort | null, detail: string): void {
+    if (port !== null && port !== this.port) return;
+    port?.terminate();
+    this.port = null;
+    this.failure = new RomError("worker", detail);
+    for (const entry of this.pending.values()) entry.reject(this.failure);
     this.pending.clear();
   }
 }

@@ -10,6 +10,7 @@ import { RomClient, RomError } from "../build/js/shell/rom-client.js";
 import { checkRomSize, isRomRequest, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
+import { FakePort } from "./fakes/port.mjs";
 
 const schema = {
   $defs: {
@@ -150,25 +151,6 @@ test("the ROM worker accepts only well-formed requests", () => {
   }
 });
 
-class FakePort {
-  constructor(answer) {
-    this.answer = answer;
-    this.listeners = { message: [], error: [], messageerror: [] };
-    this.sent = [];
-  }
-  addEventListener(type, listener) {
-    this.listeners[type].push(listener);
-  }
-  postMessage(message) {
-    this.sent.push(message);
-    const reply = this.answer(message);
-    if (reply) queueMicrotask(() => this.emit("message", { data: reply }));
-  }
-  emit(type, event) {
-    for (const listener of this.listeners[type]) listener(event);
-  }
-}
-
 test("the ROM client maps worker replies and propagates failures with their stage", async () => {
   const bytes = new Uint8Array([1, 2, 3]).buffer;
   const port = new FakePort((message) => {
@@ -176,7 +158,7 @@ test("the ROM client maps worker replies and propagates failures with their stag
     if (message.kind === "clear") return { id: message.id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
     return { id: message.id, kind: "rom", bytes, sha256: "ab", source: "file", storageError: "QuotaExceededError: full" };
   });
-  const client = new RomClient(port);
+  const client = new RomClient(() => port);
   assert.equal(await client.openCached(), null);
   const rom = await client.openFile(new Blob([new Uint8Array(3)]));
   assert.deepEqual([...rom.bytes], [1, 2, 3]);
@@ -187,9 +169,9 @@ test("the ROM client maps worker replies and propagates failures with their stag
 
 test("a crashed ROM worker rejects every pending request", async () => {
   const port = new FakePort(() => null);
-  const client = new RomClient(port);
+  const client = new RomClient(() => port);
   const pending = [client.openCached(), client.clear()];
-  port.emit("error", Object.assign(new Event("error"), { message: "SyntaxError: bad module" }));
+  port.crash("SyntaxError: bad module");
   for (const request of pending) {
     await assert.rejects(request, (error) => error instanceof RomError && error.stage === "worker" && /bad module/.test(error.message));
   }

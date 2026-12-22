@@ -2,11 +2,12 @@ import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
 import { AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
-import type { ContractValidator, DebugSnapshot, RomSummary, SettingId, Settings, UiEvent } from "./contract.js";
+import type { ContractValidator, DebugSnapshot, SettingId, Settings, UiEvent } from "./contract.js";
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
-import type { LoadedRom, RomClient } from "./rom-client.js";
+import type { RomClient } from "./rom-client.js";
+import { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import { CanvasSizer } from "./surface.js";
 
@@ -34,11 +35,11 @@ export class Shell implements KeyTarget, BridgeHost {
   private readonly dom: ShellDom;
   private readonly sizer: CanvasSizer;
   private readonly dual: DualWindow;
+  private readonly loader: RomLoader;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
   private lastCpuMs = 0;
   private romReady = false;
-  private romBytes: Uint8Array | null = null;
   private noticeTimer = 0;
 
   constructor(
@@ -53,7 +54,8 @@ export class Shell implements KeyTarget, BridgeHost {
       closed: () => this.dualClosed(),
       report: (message) => this.report(message),
     });
-    this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => this.romBytes, (message) => this.report(message));
+    this.loader = new RomLoader(parts.roms, this.session, parts.validator, (message) => this.report(message));
+    this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => this.loader.bytes, (message) => this.report(message));
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.report(`Engine stopped: ${describe(error)}`));
   }
 
@@ -72,23 +74,11 @@ export class Shell implements KeyTarget, BridgeHost {
     bindKeyboard(this.view, this);
     this.bindRomInputs();
     this.loop.start();
-    const cached = await this.parts.roms.openCached().catch((error: unknown) => {
-      this.report(describe(error));
-      return null;
-    });
-    if (cached) this.mount(cached);
-    else this.report("Open a Dragon Quest Monsters: Joker ROM to start");
+    if (!(await this.loader.restore())) this.report("Open a Dragon Quest Monsters: Joker ROM to start");
   }
 
-  async loadRom(file: Blob): Promise<boolean> {
-    this.report("Reading ROM");
-    try {
-      this.mount(await this.parts.roms.openFile(file));
-      return true;
-    } catch (error) {
-      this.report(describe(error));
-      return false;
-    }
+  loadRom(file: Blob): Promise<boolean> {
+    return this.loader.open(file);
   }
 
   keyDown(code: string): void {
@@ -138,16 +128,6 @@ export class Shell implements KeyTarget, BridgeHost {
       this.romReady = ready;
       this.dom.panel.hidden = ready;
     }
-  }
-
-  private mount(rom: LoadedRom): void {
-    const summary = this.parts.validator.parse<RomSummary>("rom_summary", this.session.load_rom(rom.bytes));
-    this.romBytes = rom.bytes;
-    if (!this.session.set_rom_sha256(this.session.rom_generation(), rom.sha256)) {
-      this.report("ROM digest rejected by the engine");
-    }
-    this.report(`Indexing ${summary.game_code} (${summary.files} files)`);
-    if (rom.storageError) this.report(`ROM not kept for the next visit: ${rom.storageError}`);
   }
 
   private handle(event: UiEvent): void {
