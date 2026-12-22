@@ -118,6 +118,22 @@ test("a ROM chosen while the engine loads is opened", async ({ game, rom, site }
   await expect(game.panel).toBeHidden();
 });
 
+test("the stored ROM opens when a file chosen while the engine loads is refused", async ({ game, rom, site }) => {
+  await game.storeBeforeVisit({ [recordName(rom)]: rom });
+  const release = site.hold(/playdqmj1_wasm_bg.*\.wasm$/);
+  await game.open();
+  const refused = Buffer.from(rom);
+  refused[0] ^= 0xff;
+  await game.choose(refused);
+  await expect(game.status).toHaveText("Reading ROM");
+  release();
+  await expect(game.panel).toBeHidden();
+  await expect(game.notice).toBeVisible();
+  await expect(game.notice).toContainText("The engine refused the selected file.");
+  expect(await game.snapshot()).toMatchObject({ rom_region: "eur", rom_files: 2 });
+  await game.kept(rom);
+});
+
 test("a ROM chosen when the engine cannot start is answered", async ({ game, rom, site }) => {
   site.gone.push(/playdqmj1_wasm_bg.*\.wasm$/);
   await game.open();

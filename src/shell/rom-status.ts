@@ -5,8 +5,9 @@ export function romStatus(status: StatusView, log: (message: string) => void): R
   return {
     progress: (message) => status.say(message),
     prompt: () => status.say("Open a Dragon Quest Monsters: Joker ROM to start"),
-    mounted: ({ game_code, files }) => {
-      status.resolve("rom", "stored_rom", "storage");
+    mounted: ({ game_code, files }, stored) => {
+      status.resolve("stored_rom", "storage");
+      if (!stored) status.resolve("rom");
       status.say(`Indexing ${game_code} (${files} files)`);
     },
     failed: (message, stored) => status.fail(stored ? "stored_rom" : "rom", message),

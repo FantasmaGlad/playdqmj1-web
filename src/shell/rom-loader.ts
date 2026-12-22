@@ -11,7 +11,7 @@ export interface RomEngine {
 export interface RomEvents {
   progress(message: string): void;
   prompt(): void;
-  mounted(summary: RomSummary): void;
+  mounted(summary: RomSummary, stored: boolean): void;
   failed(message: string, stored: boolean): void;
   notKept(message: string): void;
   log(message: string): void;
@@ -24,6 +24,8 @@ interface RomSource {
   read(): Promise<LoadedRom | null>;
   accepted(engine: RomEngine, rom: LoadedRom): void;
 }
+
+type Outcome = "mounted" | "failed" | "superseded";
 
 const NOT_RUNNING = "The ROM was not opened because the engine is not running. Reload the page, then open it again.";
 
@@ -57,7 +59,7 @@ export class RomLoader {
   }
 
   async restore(): Promise<boolean> {
-    return this.load({
+    const outcome = await this.load({
       stored: true,
       unreadable: "The stored ROM could not be read. Open the ROM file again.",
       refused: "The engine refused the stored ROM, which was removed. Open another ROM file.",
@@ -66,6 +68,7 @@ export class RomLoader {
         if (name !== null) void this.check(engine, name);
       },
     });
+    return outcome === "mounted";
   }
 
   async open(file: Blob): Promise<boolean> {
@@ -75,20 +78,23 @@ export class RomLoader {
     }
     this.roms.restart();
     this.events.progress("Reading ROM");
-    return this.load({
+    const outcome = await this.load({
       stored: false,
       unreadable: "The selected file could not be read.",
       refused: "The engine refused the selected file.",
       read: () => this.roms.openFile(file),
       accepted: (engine) => void this.keep(engine, file),
     });
+    if (outcome === "failed" && !this.mounted && !this.lost) await this.restore();
+    return outcome === "mounted";
   }
 
-  private async load(source: RomSource): Promise<boolean> {
+  private async load(source: RomSource): Promise<Outcome> {
     const turn = ++this.turn;
-    const fail = (summary: string, error: unknown): false => {
-      if (turn === this.turn) this.fail(`${summary} ${describe(error)}`, source.stored);
-      return false;
+    const fail = (summary: string, error: unknown): Outcome => {
+      if (turn !== this.turn) return "superseded";
+      this.fail(`${summary} ${describe(error)}`, source.stored);
+      return "failed";
     };
     let rom: LoadedRom | null;
     try {
@@ -97,36 +103,36 @@ export class RomLoader {
       return fail(source.unreadable, error);
     }
     const engine = await this.engine;
-    if (turn !== this.turn) return false;
+    if (turn !== this.turn) return "superseded";
     if (!engine || this.lost) {
       if (!source.stored) this.events.failed(NOT_RUNNING, false);
-      return false;
+      return "failed";
     }
     if (!rom) {
       this.events.prompt();
-      return false;
+      return "failed";
     }
     try {
-      this.mount(engine, rom.bytes);
+      this.mount(engine, rom.bytes, source.stored);
     } catch (error) {
       if (typeof error !== "string") return fail("The engine failed while opening the ROM.", error);
       if (rom.name !== null) await this.roms.discard(rom.name).catch((failure: unknown) => this.events.log(describe(failure)));
       return fail(source.refused, error);
     }
     source.accepted(engine, rom);
-    return true;
+    return "mounted";
   }
 
   private fail(message: string, stored: boolean): void {
     this.events.failed(message, stored);
-    if (stored || !this.mounted) this.events.prompt();
+    if (stored) this.events.prompt();
   }
 
-  private mount(engine: RomEngine, bytes: Uint8Array): void {
+  private mount(engine: RomEngine, bytes: Uint8Array, stored: boolean): void {
     const json = engine.load_rom(bytes);
     this.mounted = bytes;
     try {
-      this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json));
+      this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json), stored);
     } catch (error) {
       this.events.log(`ROM summary rejected: ${describe(error)}`);
     }

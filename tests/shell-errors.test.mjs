@@ -72,6 +72,19 @@ test("an error raised just before the panel leaves is repeated over the game", a
   assert.match(dom.notice.textContent, /^ROM not kept for the next visit\. .*full/);
 });
 
+test("a file refused before the game starts is explained over the stored ROM", async () => {
+  const { view, dom, shell, start } = mountShell((request) => (request.kind === "open_file"
+    ? { id: request.id, kind: "rom", bytes: new Uint8Array([0]).buffer, name: null }
+    : cached(request)));
+  const started = start();
+  assert.equal(await shell.loadRom(new Blob([])), false);
+  await started;
+  view.frame(16);
+  assert.equal(dom.panel.hidden, true);
+  assert.equal(dom.notice.hidden, false);
+  assert.match(dom.notice.textContent, /^The engine refused the selected file\. .*header crc/);
+});
+
 test("a notice keeps its whole time when it replaces another", () => {
   const view = new FakeWindow();
   const dom = statusDom();
