@@ -7,9 +7,10 @@ import { isSynthCommand } from "../build/js/shell/audio-protocol.js";
 import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
 import { isEngineKey } from "../build/js/shell/keyboard.js";
 import { RomClient, RomError } from "../build/js/shell/rom-client.js";
-import { checkRomSize, isRomRequest, MAX_ROM_BYTES, RomFault } from "../build/js/shell/rom-protocol.js";
+import { checkRomSize, isRomRequest, MAX_ROM_BYTES, recordName, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
+import { FakePort } from "./fakes/port.mjs";
 
 const schema = {
   $defs: {
@@ -53,6 +54,7 @@ test("the validator names the definition and path of each violation", () => {
     [{ ...base, count: 1.5 }, /item\.count: expected integer\|null, got number/],
     [{ ...base, prefix: "PENDING" }, /item\.prefix: does not match/],
     [{ ...base, target: [1, 2] }, /item\.target: fewer than 3 items/],
+    [{ ...base, target: [1, 2, 3, 4] }, /item\.target: more than 3 items/],
     [{ ...base, target: [1, 2, "3"] }, /item\.target\[2\]: expected number/],
     [{ mode: "adaptive" }, /item: missing count/],
     [{ ...base, extra: true }, /item: unexpected extra/],
@@ -64,6 +66,36 @@ test("the validator names the definition and path of each violation", () => {
   assert.throws(() => validator.validate("event", { event: "c" }), /matches 0 oneOf branches/);
   assert.throws(() => validator.validate("missing", {}), /unknown definition/);
   assert.throws(() => validator.parse("item", "{"), /item: invalid JSON/);
+});
+
+test("the validator refuses schemas it cannot enforce", () => {
+  const refused = [
+    [{ type: "integer", maximum: 3 }, /unsupported schema keyword maximum/],
+    [{ type: "object", properties: { size: { type: "array", items: { type: "string", format: "uri" } } } }, /a\.size\[\]: unsupported schema keyword format/],
+    [{ $ref: "#/$defs/b", type: "string" }, /unsupported schema keywords \$ref\+type/],
+    [{ type: "object", additionalProperties: { type: "string" } }, /unsupported schema for additionalProperties/],
+    [{ $ref: "#/$defs/missing" }, /unresolved/],
+    [{ $ref: "#/$defs/c" }, /unsupported reference chain/],
+    [{ $ref: "#/$defs/constructor" }, /unresolved/],
+    [{ oneOf: [{ type: "null" }, { type: "string", format: "uri" }] }, /a\|1: unsupported schema keyword format/],
+    [false, /^a: unsupported schema false$/],
+    [{ type: "object", properties: { size: false } }, /^a\.size: unsupported schema false$/],
+    [{ type: "array", items: false }, /^a\[\]: unsupported schema false$/],
+    [{ type: "array", items: [{ type: "string" }] }, /^a\[\]: unsupported schema \[/],
+    [{ oneOf: [null, { type: "string" }] }, /^a\|0: unsupported schema null$/],
+  ];
+  const others = { b: { type: "string" }, c: { $ref: "#/$defs/b" } };
+  for (const [a, message] of refused) {
+    assert.throws(() => new ContractValidator({ $defs: { a, ...others } }), (error) => error instanceof ContractError && message.test(error.message));
+  }
+});
+
+test("inherited property names do not escape additionalProperties", () => {
+  const validator = new ContractValidator({ $defs: { closed: { type: "object", properties: {}, additionalProperties: false } } });
+  for (const key of ["constructor", "toString", "extra"]) {
+    assert.throws(() => validator.validate("closed", { [key]: 1 }), (error) => error.message === `closed: unexpected ${key}`);
+  }
+  assert.throws(() => validator.validate("constructor", {}), /unknown definition/);
 });
 
 test("the client contract schema validates engine documents when the module is available", (t) => {
@@ -120,53 +152,42 @@ test("ROM sizes are bounded", () => {
 test("the ROM worker accepts only well-formed requests", () => {
   assert.equal(isRomRequest({ id: 1, kind: "open_file", file: new Blob([]) }), true);
   assert.equal(isRomRequest({ id: 2, kind: "open_cached" }), true);
-  assert.equal(isRomRequest({ id: 3, kind: "clear" }), true);
-  for (const value of [null, 7, {}, { id: 0, kind: "clear" }, { id: 1.5, kind: "clear" },
+  assert.equal(isRomRequest({ id: 3, kind: "keep", file: new Blob([]) }), true);
+  const name = recordName({ size: 4, sha256: "ab".repeat(32) });
+  for (const kind of ["verify", "discard"]) {
+    assert.equal(isRomRequest({ id: 4, kind, name }), true);
+    assert.equal(isRomRequest({ id: 4, kind, name: "dqmj1-rom.nds" }), true);
+    for (const bad of [undefined, "../dqmj1-rom", "dqmj1-rom.part", `${name}.bak`, name.replace("-4-", "-1234567890-")]) assert.equal(isRomRequest({ id: 4, kind, name: bad }), false);
+  }
+  for (const value of [null, 7, {}, { id: 0, kind: "open_cached" }, { id: 1.5, kind: "open_cached" }, { id: 1, kind: "keep" },
     { id: 1, kind: "open_file" }, { id: 1, kind: "open_file", file: "rom.nds" }, { id: 1, kind: "delete" }]) {
     assert.equal(isRomRequest(value), false);
   }
 });
 
-class FakePort {
-  constructor(answer) {
-    this.answer = answer;
-    this.listeners = { message: [], error: [], messageerror: [] };
-    this.sent = [];
-  }
-  addEventListener(type, listener) {
-    this.listeners[type].push(listener);
-  }
-  postMessage(message) {
-    this.sent.push(message);
-    const reply = this.answer(message);
-    if (reply) queueMicrotask(() => this.emit("message", { data: reply }));
-  }
-  emit(type, event) {
-    for (const listener of this.listeners[type]) listener(event);
-  }
-}
-
 test("the ROM client maps worker replies and propagates failures with their stage", async () => {
   const bytes = new Uint8Array([1, 2, 3]).buffer;
-  const port = new FakePort((message) => {
-    if (message.kind === "open_cached") return { id: message.id, kind: "empty" };
-    if (message.kind === "clear") return { id: message.id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
-    return { id: message.id, kind: "rom", bytes, sha256: "ab", source: "file", storageError: "QuotaExceededError: full" };
+  const port = new FakePort(({ id, kind }) => {
+    if (kind === "open_cached") return { id, kind: "empty" };
+    if (kind === "discard") return { id, kind: "error", stage: "storage", detail: "NotAllowedError: denied" };
+    if (kind === "keep") return { id, kind: "digest", sha256: "ab", storageError: "QuotaExceededError: full" };
+    return { id, kind: "rom", bytes, name: null };
   });
-  const client = new RomClient(port);
+  const client = new RomClient(() => port);
   assert.equal(await client.openCached(), null);
   const rom = await client.openFile(new Blob([new Uint8Array(3)]));
   assert.deepEqual([...rom.bytes], [1, 2, 3]);
-  assert.equal(rom.storageError, "QuotaExceededError: full");
-  await assert.rejects(client.clear(), (error) => error instanceof RomError && error.stage === "storage" && /denied/.test(error.message));
-  assert.deepEqual(port.sent.map((m) => m.id), [1, 2, 3]);
+  assert.equal((await client.keep(new Blob([]))).storageError, "QuotaExceededError: full");
+  await assert.rejects(client.discard("copy"), (error) => error instanceof RomError && error.stage === "storage" && /denied/.test(error.message));
+  await assert.rejects(client.verify("copy"), /unexpected reply rom/);
+  assert.deepEqual(port.sent.map((m) => m.id), [1, 2, 3, 4, 5]);
 });
 
 test("a crashed ROM worker rejects every pending request", async () => {
   const port = new FakePort(() => null);
-  const client = new RomClient(port);
-  const pending = [client.openCached(), client.clear()];
-  port.emit("error", Object.assign(new Event("error"), { message: "SyntaxError: bad module" }));
+  const client = new RomClient(() => port);
+  const pending = [client.openCached(), client.discard("copy")];
+  port.crash("SyntaxError: bad module");
   for (const request of pending) {
     await assert.rejects(request, (error) => error instanceof RomError && error.stage === "worker" && /bad module/.test(error.message));
   }
@@ -178,4 +199,17 @@ test("pages load hashed bundles only and the game page names the project", () =>
   assert.match(home, /src="\/assets\/shell\.js"/);
   assert.match(readFileSync("public/secondary.html", "utf8"), /id="bottom-screen"/);
   assert.doesNotMatch(home, /<select|f3-overlay|gpu-canvas-secondary/);
+  assert.match(home, /<section id="panel"[\s\S]*<noscript>[\s\S]*<\/section>/);
+});
+
+test("every page has its own description and canonical address", () => {
+  const pages = { "/": "index.html", "/secondary.html": "secondary.html" };
+  for (const route of ["leaderboards", "replays", "status"]) pages[`/${route}`] = `${route}/index.html`;
+  const descriptions = Object.entries(pages).map(([address, file]) => {
+    const html = readFileSync(`public/${file}`, "utf8");
+    assert.equal(/<link rel="canonical" href="([^"]+)" \/>/.exec(html)?.[1], address);
+    return /<meta name="description" content="([^"]{30,160})" \/>/.exec(html)?.[1];
+  });
+  assert.equal(new Set(descriptions).size, descriptions.length);
+  assert.equal(descriptions.includes(undefined), false);
 });

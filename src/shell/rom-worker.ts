@@ -1,149 +1,98 @@
-import {
-  checkRomSize,
-  describe,
-  hex,
-  isRomRequest,
-  ROM_CACHE_FILE,
-  ROM_SLICE_BYTES,
-  RomFault,
-  type RomReply,
-  type RomRequest,
-} from "./rom-protocol.js";
-
-interface SyncAccessHandle {
-  getSize(): number;
-  read(buffer: Uint8Array, options: { at: number }): number;
-  write(buffer: Uint8Array, options: { at: number }): number;
-  truncate(size: number): void;
-  flush(): void;
-  close(): void;
-}
-
-interface SyncFileHandle {
-  createSyncAccessHandle(): Promise<SyncAccessHandle>;
-}
+import { digest, readBlob } from "./rom-bytes.js";
+import { RomCache } from "./rom-cache.js";
+import { describe, isRomRequest, requestId, RomFault, type RomReply, type RomRequest } from "./rom-protocol.js";
 
 interface WorkerScope {
-  addEventListener(type: "message", listener: (event: MessageEvent<RomRequest>) => void): void;
+  addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
   postMessage(message: RomReply, transfer: Transferable[]): void;
 }
 
 const scope = globalThis as unknown as WorkerScope;
 
-function isNotFound(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "NotFoundError";
+type StoreRequest = Exclude<RomRequest, { readonly kind: "open_file" }>;
+
+const COPY_LOCK = "playdqmj1.rom";
+const LOCK_WAIT_SECONDS = 30;
+
+function refusedLock(error: unknown): RomFault {
+  const late = error instanceof DOMException && error.name === "TimeoutError";
+  if (!late) return new RomFault("storage access", describe(error));
+  return new RomFault("storage", `another tab has been using the stored ROM for ${LOCK_WAIT_SECONDS} seconds`);
 }
 
-async function cacheHandle(create: boolean): Promise<SyncFileHandle | null> {
-  const root = await navigator.storage.getDirectory();
-  try {
-    return (await root.getFileHandle(ROM_CACHE_FILE, { create })) as unknown as SyncFileHandle;
-  } catch (error) {
-    if (!create && isNotFound(error)) return null;
-    throw error;
-  }
-}
+class RomService {
+  private last: Promise<unknown> = Promise.resolve();
 
-async function readBlob(file: Blob): Promise<Uint8Array<ArrayBuffer>> {
-  checkRomSize(file.size);
-  const out = new Uint8Array(file.size);
-  for (let offset = 0; offset < file.size; offset += ROM_SLICE_BYTES) {
-    const slice = await file.slice(offset, offset + ROM_SLICE_BYTES).arrayBuffer();
-    out.set(new Uint8Array(slice), offset);
-  }
-  return out;
-}
+  constructor(
+    private readonly cache: RomCache,
+    private readonly locks: LockManager,
+  ) {}
 
-async function persist(bytes: Uint8Array): Promise<void> {
-  const handle = await cacheHandle(true);
-  if (!handle) throw new RomFault("storage", "OPFS refused to create the ROM cache");
-  const access = await handle.createSyncAccessHandle();
-  try {
-    access.truncate(0);
-    for (let offset = 0; offset < bytes.length; offset += ROM_SLICE_BYTES) {
-      const slice = bytes.subarray(offset, offset + ROM_SLICE_BYTES);
-      if (access.write(slice, { at: offset }) !== slice.length) {
-        throw new RomFault("storage", `short OPFS write at ${offset}`);
-      }
+  async serve(request: RomRequest): Promise<RomReply> {
+    if (request.kind === "open_file") {
+      return { id: request.id, kind: "rom", bytes: (await readBlob(request.file)).buffer, name: null };
     }
-    access.flush();
-  } finally {
-    access.close();
+    const work = (): Promise<RomReply> => this.store(request);
+    const reply = this.last.then(work, work);
+    this.last = reply;
+    return reply;
   }
-}
 
-async function readCache(): Promise<Uint8Array<ArrayBuffer> | null> {
-  const handle = await cacheHandle(false);
-  if (!handle) return null;
-  const access = await handle.createSyncAccessHandle();
-  try {
-    const size = access.getSize();
-    checkRomSize(size);
-    const out = new Uint8Array(size);
-    for (let offset = 0; offset < size; offset += ROM_SLICE_BYTES) {
-      const slice = out.subarray(offset, offset + ROM_SLICE_BYTES);
-      if (access.read(slice, { at: offset }) !== slice.length) {
-        throw new RomFault("storage", `short OPFS read at ${offset}`);
-      }
+  private async oneTabAtATime<T>(work: () => Promise<T>): Promise<Awaited<T>> {
+    let granted = false;
+    const signal = AbortSignal.timeout(LOCK_WAIT_SECONDS * 1_000);
+    try {
+      return await this.locks.request(COPY_LOCK, { signal }, () => {
+        granted = true;
+        return work();
+      });
+    } catch (error) {
+      throw granted ? error : refusedLock(error);
     }
-    return out;
-  } finally {
-    access.close();
+  }
+
+  private async store(request: StoreRequest): Promise<RomReply> {
+    const { id } = request;
+    switch (request.kind) {
+      case "open_cached": {
+        const rom = await this.oneTabAtATime(() => this.cache.open());
+        return rom ? { id, kind: "rom", bytes: rom.bytes.buffer, name: rom.name } : { id, kind: "empty" };
+      }
+      case "verify":
+        return { id, kind: "digest", sha256: await this.oneTabAtATime(() => this.cache.verify(request.name)), storageError: null };
+      case "discard":
+        await this.oneTabAtATime(() => this.cache.discard(request.name));
+        return { id, kind: "discarded" };
+      case "keep":
+        return this.keep(id, request.file);
+    }
+  }
+
+  private async keep(id: number, file: Blob): Promise<RomReply> {
+    const bytes = await readBlob(file);
+    const sha256 = await digest(bytes);
+    const storageError = await this.oneTabAtATime(() => this.cache.keep(bytes, sha256)).then(() => null, describe);
+    return { id, kind: "digest", sha256, storageError };
   }
 }
 
-async function digest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  try {
-    return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-  } catch (error) {
-    throw new RomFault("digest", describe(error));
-  }
+function listen(service: RomService): void {
+  scope.addEventListener("message", (event: MessageEvent<unknown>) => {
+    const request = event.data;
+    if (event.origin !== "" || !isRomRequest(request)) {
+      const id = event.origin === "" ? requestId(request) : null;
+      if (id === null) console.error("ROM worker rejected a message without a request identifier");
+      else scope.postMessage({ id, kind: "error", stage: "request", detail: "not a ROM request" }, []);
+      return;
+    }
+    service.serve(request).then(
+      (reply) => scope.postMessage(reply, reply.kind === "rom" ? [reply.bytes] : []),
+      (error: unknown) => {
+        const stage = error instanceof RomFault ? error.stage : "storage";
+        scope.postMessage({ id: request.id, kind: "error", stage, detail: describe(error) }, []);
+      },
+    );
+  });
 }
 
-async function storageError(bytes: Uint8Array): Promise<string | null> {
-  try {
-    await persist(bytes);
-    return null;
-  } catch (error) {
-    return describe(error);
-  }
-}
-
-async function clearCache(): Promise<void> {
-  const root = await navigator.storage.getDirectory();
-  try {
-    await root.removeEntry(ROM_CACHE_FILE);
-  } catch (error) {
-    if (!isNotFound(error)) throw error;
-  }
-}
-
-async function serve(request: RomRequest): Promise<RomReply> {
-  const { id } = request;
-  if (request.kind === "clear") {
-    await clearCache();
-    return { id, kind: "cleared" };
-  }
-  const fromFile = request.kind === "open_file";
-  const bytes = fromFile ? await readBlob(request.file) : await readCache();
-  if (!bytes) return { id, kind: "empty" };
-  const sha256 = await digest(bytes);
-  const failure = fromFile ? await storageError(bytes) : null;
-  const source = fromFile ? "file" : "cache";
-  return { id, kind: "rom", bytes: bytes.buffer, sha256, source, storageError: failure };
-}
-
-scope.addEventListener("message", (event: MessageEvent<unknown>) => {
-  const request = event.data;
-  if (event.origin !== "" || !isRomRequest(request)) {
-    console.error("ROM worker rejected a message that is not a ROM request");
-    return;
-  }
-  serve(request).then(
-    (reply) => scope.postMessage(reply, reply.kind === "rom" ? [reply.bytes] : []),
-    (error: unknown) => {
-      const stage = error instanceof RomFault ? error.stage : "storage";
-      scope.postMessage({ id: request.id, kind: "error", stage, detail: describe(error) }, []);
-    },
-  );
-});
+listen(new RomService(new RomCache(navigator.storage), navigator.locks));

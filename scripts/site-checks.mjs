@@ -1,16 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
+import { cacheControl, NOT_CACHED } from "./cache-rules.mjs";
 import { filesUnder } from "./file-tree.mjs";
 import { probe } from "./http-probe.mjs";
 import { headerDifferences, transportDifferences } from "./security-headers.mjs";
 
-const REVALIDATED = "public, max-age=0, must-revalidate";
-const NOT_CACHED = "no-store";
-const CACHE_RULES = [
-  [/^\/assets\//, "public, max-age=31536000, immutable"],
-  [/^\/(\.well-known\/|(robots\.txt|sitemap\.xml|security\.asc)$)/, "public, max-age=3600"],
-];
 const TYPES = {
   "": /^application\/octet-stream$/,
   ".asc": /^application\/pgp-keys\b/,
@@ -40,7 +35,7 @@ function servedFiles(root) {
       path,
       type,
       body: readFileSync(file),
-      cache: CACHE_RULES.find(([pattern]) => pattern.test(path))?.[1] ?? REVALIDATED,
+      cache: cacheControl(path),
       encoding: existsSync(`${file}.br`) ? "br" : undefined,
       readers: path.startsWith(KEY_DIRECTORY) ? "*" : undefined,
     };

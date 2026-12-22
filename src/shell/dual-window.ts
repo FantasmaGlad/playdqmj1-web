@@ -10,7 +10,7 @@ export interface SecondarySurface {
 export interface DualWindowEvents {
   attached(view: Window): void;
   closed(): void;
-  report(message: string): void;
+  failed(message: string): void;
 }
 
 const POPUP_NAME = "playdqmj1-bottom-screen";
@@ -18,8 +18,17 @@ const POPUP_URL = "/secondary.html";
 const POPUP_FEATURES = "popup,width=512,height=384";
 const CANVAS_ID = "bottom-screen";
 
+function reachablePage(popup: Window): Document | null {
+  try {
+    return popup.document;
+  } catch {
+    return null;
+  }
+}
+
 export class DualWindow {
   private popup: (Window & typeof globalThis) | null = null;
+  private page: Document | null = null;
   private sizer: CanvasSizer | null = null;
 
   constructor(
@@ -28,10 +37,6 @@ export class DualWindow {
     private readonly events: DualWindowEvents,
   ) {}
 
-  get isOpen(): boolean {
-    return this.popup !== null;
-  }
-
   open(): boolean {
     if (this.popup && !this.popup.closed) {
       this.popup.focus();
@@ -39,7 +44,7 @@ export class DualWindow {
     }
     const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;
     if (!popup) {
-      this.events.report("Dual Window needs pop-ups to be allowed for this site");
+      this.events.failed("Dual Window needs pop-ups to be allowed for this site");
       return false;
     }
     this.popup = popup;
@@ -48,8 +53,9 @@ export class DualWindow {
 
   close(): void {
     const popup = this.popup;
+    if (!popup) return;
     this.release();
-    popup?.close();
+    popup.close();
   }
 
   frame(): void {
@@ -60,14 +66,16 @@ export class DualWindow {
       this.events.closed();
       return;
     }
-    if (!this.sizer) this.attach(popup);
+    const page = reachablePage(popup);
+    if (this.page && this.page !== page) this.detach();
+    if (page && !this.page) this.attach(popup, page);
     const size = this.sizer?.take();
     if (size) this.surface.resize_secondary(size.width, size.height);
   }
 
-  private attach(popup: Window & typeof globalThis): void {
-    if (popup.location.pathname !== POPUP_URL || popup.document.readyState !== "complete") return;
-    const canvas = popup.document.getElementById(CANVAS_ID);
+  private attach(popup: Window & typeof globalThis, page: Document): void {
+    if (popup.location.pathname !== POPUP_URL || page.readyState !== "complete") return;
+    const canvas = page.getElementById(CANVAS_ID);
     if (!(canvas instanceof popup.HTMLCanvasElement)) {
       this.fail("Dual Window page has no bottom screen canvas");
       return;
@@ -77,6 +85,7 @@ export class DualWindow {
     try {
       this.surface.attach_secondary_canvas(canvas);
       this.sizer = sizer;
+      this.page = page;
       this.events.attached(popup);
     } catch (error) {
       sizer.disconnect();
@@ -85,15 +94,20 @@ export class DualWindow {
   }
 
   private fail(message: string): void {
-    this.events.report(message);
     this.close();
     this.events.closed();
+    this.events.failed(message);
   }
 
   private release(): void {
+    this.popup = null;
+    this.detach();
+  }
+
+  private detach(): void {
     this.sizer?.disconnect();
     this.sizer = null;
-    this.popup = null;
+    this.page = null;
     this.surface.detach_secondary_canvas();
   }
 }

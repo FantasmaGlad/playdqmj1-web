@@ -14,11 +14,13 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
-    "test": "node scripts/compile.mjs && node --test tests/*.test.mjs",
+    "test": "node scripts/compile.mjs && node --test --test-timeout=60000 tests/*.test.mjs",
+    "test:browser": "playwright test",
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"

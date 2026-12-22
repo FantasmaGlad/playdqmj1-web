@@ -84,6 +84,11 @@ noscript {
   font-weight: 600;
 }
 
+.outdated {
+  padding-left: 0.75rem;
+  border-left: 5px dashed var(--ink);
+}
+
 #pager {
   justify-content: center;
   gap: 1rem;
