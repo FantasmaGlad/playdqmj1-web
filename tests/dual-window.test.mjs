@@ -80,6 +80,8 @@ test("a bottom screen the engine refuses closes the popup and names its cause", 
   assert.equal(popup.closed, true);
   assert.equal(mounted.shell.settings().display_mode, "adaptive");
   assert.equal(mounted.dom.error.textContent, "Dual Window surface failed: no surface");
+  assert.equal(mounted.shell.setSetting("display_mode", "cinema"), false);
+  assert.equal(mounted.dom.error.textContent, "Dual Window surface failed: no surface");
   mounted.shell.setSetting("display_mode", "classic_ds");
   assert.equal(mounted.dom.error.textContent, "");
 });
@@ -147,6 +149,7 @@ test("a blocked popup refuses the setting and keeps the current mode", async () 
   assert.equal(shell.setSetting("display_mode", "dual_window"), false);
   assert.equal(shell.settings().display_mode, "split_screen");
   assert.match(dom.error.textContent, /pop-ups/);
+  assert.match(dom.status.textContent, /^Indexing/);
   session.key_down = () => {
     session.set_display_mode("dual_window");
     return JSON.stringify({ event: "setting_changed", setting: "display_mode", value: "dual_window" });

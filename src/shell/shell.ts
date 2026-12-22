@@ -119,7 +119,7 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private applySetting(setting: SettingId, value: string): boolean {
-    if (setting === "display_mode" && !this.openDisplay(value)) return false;
+    if (setting === "display_mode" && value === DUAL && !this.openDual()) return false;
     const applied =
       setting === "display_mode" ? this.session.set_display_mode(value)
       : setting === "quality_preset" ? this.session.set_quality(value)
@@ -157,8 +157,8 @@ export class Shell implements KeyTarget, BridgeHost {
       return;
     }
     if (event.setting === "display_mode") {
-      if (!this.openDisplay(event.value)) this.session.set_display_mode(this.displayMode);
-      this.displayChanged();
+      if (event.value !== DUAL || this.openDual()) this.displayChanged();
+      else this.session.set_display_mode(this.displayMode);
     }
     this.parts.settings.write(this.settings());
   }
@@ -170,15 +170,14 @@ export class Shell implements KeyTarget, BridgeHost {
     }
   }
 
-  private openDisplay(mode: string): boolean {
-    this.status.resolve("display");
-    if (mode !== DUAL) return true;
+  private openDual(): boolean {
     if (this.backend === DUAL_BACKEND) return this.dual.open();
     this.status.fail("display", `Dual Window needs WebGPU, the display uses ${this.backend ?? "no GPU"}`);
     return false;
   }
 
   private displayChanged(): void {
+    this.status.resolve("display");
     this.displayMode = this.settings().display_mode;
     if (this.displayMode !== DUAL) this.dual.close();
   }

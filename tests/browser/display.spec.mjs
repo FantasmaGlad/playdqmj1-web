@@ -137,6 +137,7 @@ test("Dual Window is refused on a WebGL display and the engine keeps running", a
   await expect(game.panel).toBeHidden();
   expect((await game.snapshot()).gpu_backend).toBe("Gl");
   expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
+  await expect(game.notice).toHaveText("Dual Window needs WebGPU, the display uses Gl");
   await game.advances();
 });
 

@@ -1,3 +1,4 @@
+const DISPLAY_MODES = ["adaptive", "classic_ds", "split_screen", "dual_window"];
 const QUALITIES = ["classic", "high", "ultra"];
 
 export class FakeSession {
@@ -68,6 +69,7 @@ export class FakeSession {
   }
 
   set_display_mode(mode) {
+    if (!DISPLAY_MODES.includes(mode)) return false;
     this.settings.display_mode = mode;
     return true;
   }
