@@ -1,16 +1,6 @@
-import { createHash } from "node:crypto";
-
-import { expect, test } from "./support/fixtures.mjs";
+import { digest, expect, recordName, test } from "./support/fixtures.mjs";
 
 const PROMPT = "Open a Dragon Quest Monsters: Joker ROM to start";
-
-function digest(rom) {
-  return createHash("sha256").update(rom).digest("hex");
-}
-
-function record(rom) {
-  return [`dqmj1-rom-${rom.length}-${digest(rom)}.nds`, rom.length];
-}
 
 test("the first visit prompts for a ROM, displays it and keeps it", async ({ game, rom }) => {
   await game.open();
@@ -20,13 +10,13 @@ test("the first visit prompts for a ROM, displays it and keeps it", async ({ gam
   await expect(game.panel).toBeHidden();
   await expect.poll(async () => (await game.snapshot()).rom_sha256_prefix).toBe(digest(rom).slice(0, 8));
   expect(await game.snapshot()).toMatchObject({ rom_region: "eur", rom_files: 2, rom_indexed_files: 2 });
-  await expect.poll(() => game.storedFiles()).toEqual([record(rom)]);
+  await game.kept(rom);
 });
 
 test("the stored ROM opens again after a reload and in a second tab", async ({ game, rom, context, site }) => {
   await game.open();
   await game.choose(rom);
-  await expect.poll(() => game.storedFiles()).toEqual([record(rom)]);
+  await game.kept(rom);
   const second = await context.newPage();
   await Promise.all([game.page.reload(), second.goto(site.origin)]);
   for (const page of [game.page, second]) {
@@ -38,7 +28,7 @@ test("the stored ROM opens again after a reload and in a second tab", async ({ g
 test("a refused ROM names its cause and leaves the stored one", async ({ game, rom }) => {
   await game.open();
   await game.choose(rom);
-  await expect.poll(() => game.storedFiles()).toEqual([record(rom)]);
+  await game.kept(rom);
   const refused = Buffer.from(rom);
   refused[0] ^= 0xff;
   await game.choose(refused);
@@ -46,19 +36,12 @@ test("a refused ROM names its cause and leaves the stored one", async ({ game, r
   await expect(game.notice).toContainText("rom rejected");
   await game.page.reload();
   await expect(game.panel).toBeHidden();
-  expect(await game.storedFiles()).toEqual([record(rom)]);
+  expect(await game.storedFiles()).toEqual([[recordName(rom), rom.length]]);
 });
 
 test("a truncated copy is removed with its cause", async ({ game, rom }) => {
+  await game.storeBeforeVisit({ [recordName(rom)]: rom.subarray(0, 4096) });
   await game.open();
-  await game.ready();
-  await game.page.evaluate(async ([name, size]) => {
-    const root = await navigator.storage.getDirectory();
-    const file = await (await root.getFileHandle(name, { create: true })).createWritable();
-    await file.write(new Uint8Array(size));
-    await file.close();
-  }, [record(rom)[0], 4096]);
-  await game.page.reload();
   await expect(game.error).toContainText("The stored ROM could not be read.");
   await expect(game.error).toContainText(`4096 of ${rom.length} bytes`);
   await expect(game.status).toHaveText(PROMPT);
@@ -66,16 +49,10 @@ test("a truncated copy is removed with its cause", async ({ game, rom }) => {
 });
 
 test("a stored copy that differs from its digest is removed and reported", async ({ game, rom }) => {
+  const altered = Buffer.from(rom);
+  altered[altered.length - 1] ^= 0xff;
+  await game.storeBeforeVisit({ [recordName(rom)]: altered });
   await game.open();
-  await game.choose(rom);
-  await expect.poll(() => game.storedFiles()).toEqual([record(rom)]);
-  await game.page.evaluate(async ([name, position]) => {
-    const root = await navigator.storage.getDirectory();
-    const file = await (await root.getFileHandle(name)).createWritable({ keepExistingData: true });
-    await file.write({ type: "write", position, data: new Uint8Array([0xee]) });
-    await file.close();
-  }, [record(rom)[0], rom.length - 1]);
-  await game.page.reload();
   await expect(game.error).toContainText("does not match its SHA-256 digest");
   await expect(game.panel).toBeVisible();
   expect(await game.storedFiles()).toEqual([]);

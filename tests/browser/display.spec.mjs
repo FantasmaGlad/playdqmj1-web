@@ -77,7 +77,7 @@ test("settings survive a reload and an unknown value is ignored", async ({ game,
 test("a missing GPU stays explained with a stored ROM and offers a reload", async ({ game, page, rom }) => {
   await game.open();
   await game.choose(rom);
-  await expect.poll(async () => (await game.storedFiles()).length).toBe(1);
+  await game.kept(rom);
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "gpu", { value: undefined });
     HTMLCanvasElement.prototype.getContext = () => null;

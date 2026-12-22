@@ -1,9 +1,19 @@
-import { test as base } from "@playwright/test";
+import { createHash } from "node:crypto";
+
+import { expect, test as base } from "@playwright/test";
 
 import { startSite } from "./site.mjs";
 import { syntheticRom } from "./synthetic-rom.mjs";
 
-export { expect } from "@playwright/test";
+export { expect };
+
+export function digest(rom) {
+  return createHash("sha256").update(rom).digest("hex");
+}
+
+export function recordName(rom) {
+  return `dqmj1-rom-${rom.length}-${digest(rom)}.nds`;
+}
 
 export class GamePage {
   constructor(page, site) {
@@ -35,13 +45,35 @@ export class GamePage {
     return this.page.evaluate(([setting, choice]) => window.playdqmj1.setSetting(setting, choice), [id, value]);
   }
 
+  async storeBeforeVisit(files) {
+    await this.page.goto(`${this.site.origin}/secondary.html`);
+    for (const [name, bytes] of Object.entries(files)) {
+      await this.page.evaluate(async ([target, base64]) => {
+        const root = await navigator.storage.getDirectory();
+        const file = await (await root.getFileHandle(target, { create: true })).createWritable();
+        await file.write(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)));
+        await file.close();
+      }, [name, bytes.toString("base64")]);
+    }
+  }
+
   storedFiles() {
     return this.page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();
       const files = [];
-      for await (const [name, handle] of root.entries()) files.push([name, (await handle.getFile()).size]);
+      for await (const [name, handle] of root.entries()) {
+        try {
+          files.push([name, (await handle.getFile()).size]);
+        } catch (error) {
+          if (error.name !== "NotFoundError") throw error;
+        }
+      }
       return files.sort();
     });
+  }
+
+  async kept(rom) {
+    await expect.poll(() => this.storedFiles()).toEqual([[recordName(rom), rom.length]]);
   }
 }
 
