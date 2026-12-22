@@ -28,6 +28,24 @@ function displayMode(game) {
   return game.page.evaluate(() => window.playdqmj1.settings().display_mode);
 }
 
+test("the page publishes its interface only once the display is ready", async ({ game, page }) => {
+  await page.addInitScript(() => {
+    const { requestAdapter } = GPU.prototype;
+    const held = new Promise((resolve) => { window.giveAdapter = resolve; });
+    GPU.prototype.requestAdapter = async function (...options) {
+      window.adapterAsked = true;
+      await held;
+      return requestAdapter.apply(this, options);
+    };
+  });
+  await game.open();
+  await expect.poll(() => page.evaluate(() => window.adapterAsked)).toBe(true);
+  expect(await page.evaluate(() => typeof window.playdqmj1)).toBe("undefined");
+  await page.evaluate(() => window.giveAdapter());
+  await game.ready();
+  expect((await game.snapshot()).gpu_backend).toBe("BrowserWebGpu");
+});
+
 test("the diagnostics drawn by the engine reach the page", async ({ game, page, rom }) => {
   await game.open();
   await game.choose(rom);
