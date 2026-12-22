@@ -118,7 +118,6 @@ test("the last requested ROM wins whatever the order of the replies", async () =
   port.emit("message", { data: romReply(1, [1]) });
   assert.equal(await first, false);
   assert.deepEqual(engine.loaded, [[2]]);
-  assert.deepEqual([...loader.bytes], [2]);
 });
 
 test("the failure of an abandoned request is not reported", async () => {
@@ -172,10 +171,11 @@ test("a file is kept only after the engine accepts it", async () => {
 test("a refused file is neither kept nor mounted", async () => {
   const port = romPort({ chosen: [0] });
   const said = [];
-  const loader = attached(new RomClient(() => port), fakeEngine(), said);
+  const engine = fakeEngine();
+  const loader = attached(new RomClient(() => port), engine, said);
   assert.equal(await loader.open(new Blob(["rom"])), false);
   assert.deepEqual(port.sent.map((m) => m.kind), ["open_file", "open_cached"]);
-  assert.equal(loader.bytes, null);
+  assert.deepEqual(engine.loaded, []);
   assert.match(said.at(-2), /^selected: The engine refused the selected file\. .*header crc/);
 });
 

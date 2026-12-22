@@ -61,7 +61,7 @@ test("a popup cut off by the browser returns the game to one window for the next
   view.frame(48);
   view.frame(64);
   assert.equal(shell.settings().display_mode, "adaptive");
-  assert.equal(storage.document.display_mode, "adaptive");
+  assert.match(storage.settings, /^display_mode=adaptive$/m);
   assert.equal(session.frames.length, 4);
   assert.equal(dom.error.textContent, "");
 });
@@ -127,17 +127,6 @@ test("a bottom screen that leaves is no longer measured", async () => {
   assert.equal(FakeResizeObserver.active.size, watched - 1);
 });
 
-test("a bottom screen blocked at a visit is explained once the game starts", async () => {
-  const { view, dom, shell, start } = mountShell(cached, { display_mode: "dual_window" });
-  await start();
-  assert.match(dom.error.textContent, /pop-ups/);
-  assert.match(dom.status.textContent, /^Indexing/);
-  view.frame(16);
-  assert.deepEqual([dom.panel.hidden, dom.notice.hidden], [true, false]);
-  assert.match(dom.notice.textContent, /pop-ups/);
-  assert.equal(shell.settings().display_mode, "adaptive");
-});
-
 test("choosing Dual Window again brings its popup to the front", async () => {
   const { shell, popup } = await dual();
   assert.equal(popup.focused, false);
@@ -167,19 +156,19 @@ test("a blocked popup refuses the setting and keeps the current mode", async () 
   assert.match(dom.error.textContent, /pop-ups/);
   assert.match(dom.status.textContent, /^Indexing/);
   session.key_down = () => {
-    session.set_display_mode("dual_window");
+    session.set_setting("display_mode", "dual_window");
     return JSON.stringify({ event: "setting_changed", setting: "display_mode", value: "dual_window" });
   };
-  shell.keyDown("ArrowRight");
+  shell.keyDown("ArrowRight", false, false);
   assert.equal(shell.settings().display_mode, "split_screen");
   view.popup = new FakePopup();
-  shell.keyDown("ArrowRight");
+  shell.keyDown("ArrowRight", false, false);
   assert.equal(shell.settings().display_mode, "dual_window");
 });
 
 test("Dual Window is refused without WebGPU", async () => {
   const { view, session, shell, start } = mountShell(cached);
-  session.gpu = async () => JSON.stringify({ backend: "Gl", adapter: "llvmpipe" });
+  session.gpu = async () => JSON.stringify({ backend: "webgl2", adapter: "llvmpipe" });
   await start();
   view.popup = new FakePopup();
   assert.equal(shell.setSetting("display_mode", "dual_window"), false);
@@ -201,7 +190,7 @@ test("closing the popup or leaving the mode detaches the bottom screen", async (
 
 test("an unknown display mode leaves the popup open", async () => {
   const { session, popup, shell } = await dual();
-  session.set_display_mode = () => false;
+  session.set_setting = () => false;
   assert.equal(shell.setSetting("display_mode", "triple"), false);
   assert.equal(popup.closed, false);
 });

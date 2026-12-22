@@ -40,9 +40,13 @@ export class DualWindow {
     private readonly text: Pick<ShellText, "bottom_window" | "bottom_screen">,
   ) {}
 
+  get isOpen(): boolean {
+    return this.popup !== null && !this.popup.closed;
+  }
+
   open(): boolean {
-    if (this.popup && !this.popup.closed) {
-      this.popup.focus();
+    if (this.isOpen) {
+      this.popup?.focus();
       return true;
     }
     const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;

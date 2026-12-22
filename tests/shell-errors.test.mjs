@@ -91,7 +91,7 @@ test("a silent game says why beside its progress, then over the game, until the 
   t.after(() => { delete globalThis.AudioContext; delete globalThis.AudioWorkletNode; });
   const { view, dom, start } = mountShell(cached);
   await start();
-  view.dispatchEvent(new Event("pointerdown"));
+  view.dispatchEvent(new Event("pointerup"));
   assert.equal(dom.error.textContent, "Audio unavailable: no output device");
   assert.match(dom.status.textContent, /^Indexing/);
   view.frame(16);
@@ -99,10 +99,11 @@ test("a silent game says why beside its progress, then over the game, until the 
   const port = { postMessage: () => {} };
   globalThis.AudioContext = class extends EventTarget {
     state = "running";
+    sampleRate = 48_000;
     audioWorklet = { addModule: async () => {} };
   };
   globalThis.AudioWorkletNode = class { port = port; connect() {} };
-  view.dispatchEvent(new Event("pointerdown"));
+  view.dispatchEvent(new Event("pointerup"));
   await nextTurn();
   assert.equal(dom.error.textContent, "Audio unavailable: no output device");
   port.onmessage({ data: new Uint32Array([1]) });

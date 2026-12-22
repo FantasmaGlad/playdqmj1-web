@@ -71,7 +71,7 @@ test("a copy without a record that the engine refuses is removed with its cause"
   await game.storeBeforeVisit({ [UNRECORDED]: refused });
   await game.open();
   await expect(game.error).toContainText("The engine refused the stored ROM, which was removed.");
-  await expect(game.error).toContainText("rom rejected");
+  await expect(game.error).toContainText("this is not a Nintendo DS ROM");
   await expect(game.status).toHaveText(PROMPT);
   expect(await game.storedFiles()).toEqual([]);
 });
@@ -84,7 +84,7 @@ test("a refused ROM names its cause and leaves the stored one", async ({ game, r
   refused[0] ^= 0xff;
   await game.choose(refused);
   await expect(game.notice).toContainText("The engine refused the selected file.");
-  await expect(game.notice).toContainText("rom rejected");
+  await expect(game.notice).toContainText("this is not a Nintendo DS ROM");
   await game.page.reload();
   await expect(game.panel).toBeHidden();
   expect(await game.storedFiles()).toEqual([[recordName(rom), rom.length]]);
@@ -187,7 +187,7 @@ async function heldBack(game) {
   await expect(game.status).toHaveText(PROMPT);
   await expect(game.retry).toBeVisible();
   await game.advances();
-  expect((await game.snapshot()).rom_files).toBe(0);
+  expect((await game.snapshot()).rom_files).toBe(null);
 }
 
 test("a stored ROM that stopped the engine opens again only when the player asks", async ({ game, rom }) => {

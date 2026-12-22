@@ -1,18 +1,17 @@
-import { type SynthCommand, SYNTH_PROCESSOR, type SynthOptions } from "./audio-protocol.js";
+import { FASTEST_OUTPUT_HZ, type SynthCommand, SYNTH_PROCESSOR, type SynthOptions } from "./audio-protocol.js";
 import { describe, errorDetail } from "./rom-protocol.js";
 import type { CausedMessage } from "./status-view.js";
 
 export interface AudioMessage {
   tag(): number;
-  rom_start(): number;
-  rom_end(): number;
   take_payload(): Uint8Array;
   free(): void;
 }
 
 export interface AudioSink {
   next_audio_command(): AudioMessage | undefined;
-  report_audio(words: Uint32Array): boolean;
+  replay_audio(): void;
+  report_audio(words: Uint32Array, latencySeconds?: number): boolean;
   clear_audio_report(): void;
 }
 
@@ -27,31 +26,32 @@ export interface AudioEvents {
   log(message: string): void;
 }
 
-interface SentCommand {
-  readonly tag: number;
-  readonly payload: Uint8Array;
-  readonly start: number;
-  readonly end: number;
-}
-
 const SECOND_RETRY_MS = 1_000;
 const LONGEST_RETRY_MS = 60_000;
+
+function openContext(): AudioContext {
+  const context = new AudioContext({ latencyHint: "interactive" });
+  if (context.sampleRate <= FASTEST_OUTPUT_HZ) return context;
+  void context.close();
+  return new AudioContext({ latencyHint: "interactive", sampleRate: FASTEST_OUTPUT_HZ });
+}
+
+function latencyOf({ baseLatency, outputLatency }: AudioContext): number | undefined {
+  return Number.isFinite(outputLatency) ? baseLatency + outputLatency : undefined;
+}
 
 export class AudioOutput {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private module: Promise<WebAssembly.Module> | null = null;
-  private archiveRom: Uint8Array | null = null;
   private openedAt = 0;
   private retryAt = 0;
   private retryDelay = 0;
-  private readonly sent = new Map<number, SentCommand>();
   private readonly announced = new Set<string>();
 
   constructor(
     private readonly assets: AudioAssets,
     private readonly sink: AudioSink,
-    private readonly rom: () => Uint8Array | null,
     private readonly events: AudioEvents,
   ) {
     this.load().catch((error: unknown) => events.log(`Audio preload failed: ${describe(error)}`));
@@ -69,21 +69,12 @@ export class AudioOutput {
 
   pump(): void {
     if (!this.node) return;
-    this.forgetReplacedArchive();
     for (let message = this.sink.next_audio_command(); message; message = this.sink.next_audio_command()) {
-      const [tag, start, end] = [message.tag(), message.rom_start(), message.rom_end()];
-      const command = { tag, start, end, payload: message.take_payload() };
+      const command: SynthCommand = { tag: message.tag(), payload: message.take_payload() };
       message.free();
-      this.sent.set(tag, command);
-      this.post(this.node, command);
+      const { buffer } = command.payload;
+      this.node.port.postMessage(command, buffer instanceof ArrayBuffer ? [buffer] : []);
     }
-  }
-
-  private forgetReplacedArchive(): void {
-    const rom = this.rom();
-    if (rom === this.archiveRom) return;
-    this.archiveRom = rom;
-    for (const [tag, command] of this.sent) if (command.end > 0) this.sent.delete(tag);
   }
 
   private load(): Promise<WebAssembly.Module> {
@@ -96,7 +87,7 @@ export class AudioOutput {
 
   private open(): AudioContext {
     this.openedAt = performance.now();
-    const context = new AudioContext({ latencyHint: "interactive" });
+    const context = openContext();
     this.context = context;
     context.addEventListener("statechange", () => this.stateChanged(context));
     this.build(context).catch((error: unknown) => this.fail(context, error));
@@ -114,25 +105,13 @@ export class AudioOutput {
     });
     node.port.onmessage = (event: MessageEvent<unknown>) => {
       if (node !== this.node || !(event.data instanceof Uint32Array)) return;
-      if (this.sink.report_audio(event.data)) this.events.working();
+      if (this.sink.report_audio(event.data, latencyOf(context))) this.events.working();
       else this.announce("audio_report_rejected");
     };
     node.onprocessorerror = (event) => this.fail(context, errorDetail(event, "the audio processor stopped"));
     node.connect(context.destination);
-    this.forgetReplacedArchive();
+    this.sink.replay_audio();
     this.node = node;
-    for (const command of [...this.sent.values()].sort((a, b) => b.end - a.end)) this.post(node, command);
-  }
-
-  private post(node: AudioWorkletNode, { tag, payload, start, end }: SentCommand): void {
-    const rom = this.rom();
-    if (end > 0 && (!rom || end > rom.length)) {
-      this.announce("audio_archive_outside");
-      return;
-    }
-    const bytes = end > 0 && rom ? rom.slice(start, end) : payload.slice();
-    const command: SynthCommand = { tag, payload: bytes };
-    node.port.postMessage(command, bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []);
   }
 
   private stateChanged(context: AudioContext): void {

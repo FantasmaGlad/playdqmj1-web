@@ -79,6 +79,7 @@ export const JA: Locale = {
     copy_failed: "コピーできませんでした：{cause}",
     bottom_window: "PlayDQMJ1 の下画面",
     bottom_screen: "下画面",
+    chooser_refused: "ブラウザーがファイル選択画面を開けませんでした。{cause}",
     dual_needs_webgpu: "2 ウィンドウ表示には WebGPU が必要ですが、現在の表示は {backend} を使っています",
     dual_needs_gpu: "2 ウィンドウ表示には WebGPU が必要ですが、利用できる GPU がありません",
     dual_blocked: "2 ウィンドウ表示を使うには、このサイトのポップアップを許可してください",
@@ -86,7 +87,6 @@ export const JA: Locale = {
     dual_surface_failed: "2 つ目のウィンドウの描画領域でエラーが発生しました：{cause}",
     audio_unavailable: "音声を利用できません：{cause}",
     audio_report_rejected: "エンジンが音声の報告を受け付けませんでした",
-    audio_archive_outside: "音声データが、読み込んだ ROM の範囲外にあります",
   },
   portal: {
     loading: "結果を読み込んでいます…",

@@ -1,5 +1,6 @@
 export const SYNTH_PROCESSOR = "ds-synth";
 export const REPORTS_PER_SECOND = 4;
+export const FASTEST_OUTPUT_HZ = 192_000;
 
 export interface SynthCommand {
   readonly tag: number;

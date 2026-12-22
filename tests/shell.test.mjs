@@ -10,6 +10,7 @@ import { RomClient, RomError } from "../build/js/shell/rom-client.js";
 import { checkRomSize, isRomRequest, MAX_ROM_BYTES, recordName, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
+import { ENGINE_FILES } from "../scripts/engine-modules.mjs";
 import { FakePort } from "./fakes/port.mjs";
 
 const schema = {
@@ -100,13 +101,13 @@ test("inherited property names do not escape additionalProperties", () => {
 
 test("the client contract schema validates engine documents when the module is available", (t) => {
   const dir = process.env.PLAYDQMJ1_WASM_DIR;
-  const file = dir ? join(dir, "contract-v0.schema.json") : "";
+  const file = dir ? join(dir, ENGINE_FILES["playdqmj1-contract"]) : "";
   if (!file || !existsSync(file)) {
     t.skip("PLAYDQMJ1_WASM_DIR is not set");
     return;
   }
   const validator = new ContractValidator(JSON.parse(readFileSync(file, "utf8")));
-  validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic", vsync_mode: "unlocked" });
+  validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic", vsync_mode: "unlocked", master_volume: "0" });
   validator.validate("ui_event", { event: "setting_changed", setting: "display_mode", value: "dual_window" });
   validator.validate("rom_summary", { region: "eur", game_code: "AJRP", files: 3845, sequences: 120 });
   assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing vsync_mode/);

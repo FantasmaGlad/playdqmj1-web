@@ -1,15 +1,17 @@
 export type DisplayModeId = "adaptive" | "classic_ds" | "split_screen" | "dual_window";
 export type QualityPresetId = "ultra" | "high" | "classic";
 export type VsyncModeId = "auto" | "unlocked";
+type VolumePercent = 0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 | 90 | 95 | 100;
+export type MasterVolumeId = `${VolumePercent}`;
 
 export interface Settings {
   display_mode: DisplayModeId;
   quality_preset: QualityPresetId;
   vsync_mode: VsyncModeId;
+  master_volume: MasterVolumeId;
 }
 
 export type SettingId = keyof Settings;
-export const SETTING_IDS: readonly SettingId[] = ["quality_preset", "vsync_mode", "display_mode"];
 
 export interface RomSummary {
   region: "eur" | "usa" | "jpn";
@@ -19,18 +21,19 @@ export interface RomSummary {
 }
 
 export interface GpuSummary {
-  backend: string;
+  backend: "webgpu" | "webgl2" | "vulkan" | "metal" | "dx12" | "gles" | "noop";
   adapter: string;
 }
 
 export type DebugSnapshot = Readonly<Record<string, unknown>> & {
   readonly version: string;
   readonly display_mode: DisplayModeId;
-  readonly rom_files: number;
-  readonly rom_indexed_files: number;
+  readonly rom_files: number | null;
+  readonly rom_indexed_files: number | null;
 };
 
 export type UiEvent =
+  | { event: "open_rom" }
   | { event: "setting_changed"; setting: SettingId; value: string }
   | { event: "copy_snapshot"; snapshot: DebugSnapshot };
 

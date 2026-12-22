@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { ENGINE_FILES } from "../scripts/engine-modules.mjs";
+
 function pascal(name) {
   return name.replace(/(^|_)([a-z])/g, (_match, _separator, letter) => letter.toUpperCase());
 }
@@ -29,6 +31,7 @@ export const checks: [
   Same<DisplayMode, contract.DisplayModeId>,
   Same<QualityPreset, contract.QualityPresetId>,
   Same<VsyncMode, contract.VsyncModeId>,
+  Same<MasterVolume, contract.MasterVolumeId>,
   Same<Settings, contract.Settings>,
   Same<RomSummary, contract.RomSummary>,
   Same<GpuSummary, contract.GpuSummary>,
@@ -36,7 +39,7 @@ export const checks: [
   Fits<UiEvent, contract.UiEvent>,
   Same<UiEvent["event"], contract.UiEvent["event"]>,
   Same<Extract<UiEvent, { event: "setting_changed" }>["setting"], contract.SettingId>,
-] = [true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true];
 `;
 
 function compile(schema) {
@@ -52,7 +55,7 @@ function compile(schema) {
 
 test("the declared contract types match the client schema", (t) => {
   const dir = process.env.PLAYDQMJ1_WASM_DIR;
-  const file = dir ? join(dir, "contract-v0.schema.json") : "";
+  const file = dir ? join(dir, ENGINE_FILES["playdqmj1-contract"]) : "";
   if (!file || !existsSync(file)) {
     t.skip("PLAYDQMJ1_WASM_DIR is not set");
     return;

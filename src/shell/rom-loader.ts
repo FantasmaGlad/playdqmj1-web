@@ -58,10 +58,6 @@ export class RomLoader {
     this.resolveEngine(null);
   }
 
-  get bytes(): Uint8Array | null {
-    return this.mounted;
-  }
-
   async restore(): Promise<boolean> {
     const outcome = await this.load({
       stored: true,

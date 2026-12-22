@@ -1,4 +1,4 @@
-export function bindRomInputs(view: Window, input: HTMLInputElement, open: (file: File) => void): void {
+export function bindRomInputs(view: Window, input: HTMLInputElement, open: (file: File) => void): () => void {
   const take = (): void => {
     const file = input.files?.[0];
     if (!file) return;
@@ -13,4 +13,5 @@ export function bindRomInputs(view: Window, input: HTMLInputElement, open: (file
     if (file) open(file);
   });
   take();
+  return () => input.showPicker();
 }

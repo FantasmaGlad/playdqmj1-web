@@ -30,7 +30,7 @@ function nitroFile(magic, body) {
 }
 
 function sequence() {
-  const notes = Array.from({ length: 40 }, (_, index) => [48 + (index % 24), 100, 24, 0x80, 24]).flat();
+  const notes = Array.from({ length: 160 }, (_, index) => [48 + (index % 24), 100, 24]).flat();
   return nitroFile("SSEQ", Buffer.concat([u32(28), Buffer.from([0x81, 0, ...notes, 0xff])]));
 }
 

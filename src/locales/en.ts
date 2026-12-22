@@ -76,6 +76,7 @@ export const EN = {
     copy_failed: "Copy failed: {cause}",
     bottom_window: "PlayDQMJ1 bottom screen",
     bottom_screen: "Bottom screen",
+    chooser_refused: "The browser did not open the file chooser. {cause}",
     dual_needs_webgpu: "Dual Window needs WebGPU, the display uses {backend}",
     dual_needs_gpu: "Dual Window needs WebGPU, and no GPU is available",
     dual_blocked: "Dual Window needs pop-ups to be allowed for this site",
@@ -83,7 +84,6 @@ export const EN = {
     dual_surface_failed: "Dual Window surface failed: {cause}",
     audio_unavailable: "Audio unavailable: {cause}",
     audio_report_rejected: "Audio report rejected by the engine",
-    audio_archive_outside: "Sound archive outside the loaded ROM",
   },
   portal: {
     loading: "Loading results…",
