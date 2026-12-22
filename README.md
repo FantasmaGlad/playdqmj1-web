@@ -43,6 +43,10 @@ No game data is included: players open their own ROM, which stays on their devic
 
 Report a vulnerability privately: [security policy](docs/SECURITY.md).
 
+## Contributing
+
+Read the [contributing guide](docs/CONTRIBUTING.md) and the [code of conduct](docs/CODE_OF_CONDUCT.md) first.
+
 ## Related
 
 | Repository | Content |
@@ -55,4 +59,4 @@ Report a vulnerability privately: [security policy](docs/SECURITY.md).
 
 ## License
 
-MIT: [LICENSE](LICENSE). The cover art belongs to Square Enix and is not covered by this license.
+MIT: [LICENSE](LICENSE). It does not cover the cover art or the game Dragon Quest Monsters: Joker, whose rights are all reserved to SQUARE ENIX. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.

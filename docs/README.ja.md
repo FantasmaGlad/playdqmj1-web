@@ -43,6 +43,10 @@ PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 
 脆弱性は非公開で報告してください：[報告ページ](https://security.dqmj1.wiki/ja/)
 
+## 開発に参加する
+
+はじめに[貢献ガイド](CONTRIBUTING.md)と[行動規範](CODE_OF_CONDUCT.md)（英語）をお読みください。
+
 ## 関連リポジトリ
 
 | リポジトリ | 内容 |
@@ -55,4 +59,4 @@ PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 
 ## ライセンス
 
-MIT：[LICENSE](../LICENSE)。パッケージ画像はスクウェア・エニックスの著作物であり、このライセンスの対象外です。
+MIT：[LICENSE](../LICENSE)。パッケージ画像とゲーム『ドラゴンクエストモンスターズ ジョーカー』は、このライセンスの対象外です。その権利はすべて SQUARE ENIX が留保しています。PlayDQMJ1 はファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。
