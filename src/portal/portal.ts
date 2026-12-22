@@ -1,3 +1,5 @@
+import { fill, pageText } from "../locales/message.ts";
+import type { PortalText } from "../locales/text.ts";
 import { boardResults, replayResults, statsResults, statusResults } from "./render.js";
 import { getPage, PortalError, type ResponseSource } from "./request.js";
 import { Section, type SectionView } from "./section.js";
@@ -30,7 +32,7 @@ class Portal {
   private readonly leagues = document.querySelectorAll<HTMLButtonElement>("[data-league]");
   private readonly next = document.querySelector<HTMLButtonElement>("#next");
   private readonly previous = document.querySelector<HTMLButtonElement>("#previous");
-  private readonly sections = this.page === "status" ? [new Section(), new Section()] : [new Section()];
+  private readonly sections: readonly Section[];
   private target: Target = { league: "vanilla", cursors: [] };
   private shown: Target = this.target;
   private continuation: string | null = null;
@@ -39,6 +41,11 @@ class Portal {
   private source: ResponseSource = "preload";
   private retryAt = 0;
   private pending = true;
+
+  constructor(private readonly text: PortalText) {
+    const parts = this.page === "status" ? 2 : 1;
+    this.sections = Array.from({ length: parts }, () => new Section(text.update_failed));
+  }
 
   start(): void {
     this.refresh.addEventListener("click", () => this.restart(this.target.league));
@@ -82,14 +89,14 @@ class Portal {
     document.getElementById("pager")!.hidden = !index && !this.continuation;
     this.previous.disabled = busy || !index;
     this.next.disabled = busy || !this.continuation;
-    document.getElementById("position")!.textContent = `Page ${index + 1}`;
+    document.getElementById("position")!.textContent = fill(this.text.position, { page: index + 1 });
   }
 
   private requests(target: Target, signal: AbortSignal): Promise<LoadedView>[] {
     if (this.page === "status") {
       return [
-        getPage("/api/v1/status", validateServerStatus, signal, this.source).then((data) => ({ data, nodes: () => statusResults(data) })),
-        getPage("/api/v1/stats", validateStats, signal, this.source).then((data) => ({ data, nodes: () => statsResults(data) })),
+        getPage("/api/v1/status", validateServerStatus, signal, this.source).then((data) => ({ data, nodes: () => statusResults(this.text, data) })),
+        getPage("/api/v1/stats", validateStats, signal, this.source).then((data) => ({ data, nodes: () => statsResults(this.text, data) })),
       ];
     }
     return [this.page === "leaderboards" ? this.board(target, signal) : this.replays(target, signal)];
@@ -101,16 +108,16 @@ class Portal {
     if (cursor) query.set("cursor", cursor);
     const data = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal, this.source);
     if (data.league !== league || (data.items[0]?.rank ?? 1) !== cursors.length * PAGE_ENTRIES + 1) {
-      throw new PortalError("The results do not match the requested league or page.");
+      throw new PortalError("mismatched");
     }
-    return { data, nodes: () => boardResults(data), next: data.nextCursor };
+    return { data, nodes: () => boardResults(this.text, data), next: data.nextCursor };
   }
 
   private async replays({ cursors }: Target, signal: AbortSignal): Promise<LoadedView> {
     const cursor = cursors.at(-1);
     const url = `/api/v1/replays${cursor ? `?cursor=${cursor}` : ""}`;
     const data = await getPage(url, validateReplaysPayload, signal, this.source);
-    return { data, nodes: () => replayResults(data), next: data.nextCursor };
+    return { data, nodes: () => replayResults(this.text, data), next: data.nextCursor };
   }
 
   private scheduleRetry(): void {
@@ -124,7 +131,7 @@ class Portal {
     }
     this.retryAt = 0;
     if (this.page === "status") void this.load(this.target, false);
-    else this.message.textContent = "You can refresh the results now.";
+    else this.message.textContent = this.text.ready;
   }
 
   private async load(target: Target, focus: boolean): Promise<void> {
@@ -141,7 +148,7 @@ class Portal {
     this.pending = true;
     this.updatePager(true);
     this.message.removeAttribute("data-error");
-    if (this.sections.every((section) => section.isEmpty)) this.message.textContent = "Loading results…";
+    if (this.sections.every((section) => section.isEmpty)) this.message.textContent = this.text.loading;
     this.results.setAttribute("aria-busy", "true");
     const outcomes = await Promise.allSettled(this.requests(target, signal));
     if (signal.aborted) return;
@@ -171,8 +178,9 @@ class Portal {
   }
 
   private explain(errors: unknown[]): void {
-    const messages = errors.map((error) => (error instanceof PortalError ? error.message
-      : "The server could not be reached. Select Refresh to try again."));
+    const messages = errors.map((error) => (error instanceof PortalError
+      ? fill(this.text.errors[error.reason], error.values)
+      : this.text.errors.unreachable));
     this.message.textContent = [...new Set(messages)].join(" ");
     if (errors.length) this.message.setAttribute("data-error", "");
     const waitMs = Math.max(0, ...errors.map((error) => (error instanceof PortalError ? error.waitMs : 0)));
@@ -189,4 +197,4 @@ class Portal {
   }
 }
 
-new Portal().start();
+new Portal(pageText<PortalText>(document)).start();

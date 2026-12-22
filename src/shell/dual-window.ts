@@ -1,4 +1,5 @@
 import { describe } from "./rom-protocol.js";
+import type { ShellMessage } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
 
 export interface SecondarySurface {
@@ -10,7 +11,7 @@ export interface SecondarySurface {
 export interface DualWindowEvents {
   attached(view: Window): void;
   closed(): void;
-  failed(message: string): void;
+  failed(message: ShellMessage, cause?: string): void;
 }
 
 const POPUP_NAME = "playdqmj1-bottom-screen";
@@ -44,7 +45,7 @@ export class DualWindow {
     }
     const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;
     if (!popup) {
-      this.events.failed("Dual Window needs pop-ups to be allowed for this site");
+      this.events.failed("dual_blocked");
       return false;
     }
     this.popup = popup;
@@ -77,7 +78,7 @@ export class DualWindow {
     if (popup.location.pathname !== POPUP_URL || page.readyState !== "complete") return;
     const canvas = page.getElementById(CANVAS_ID);
     if (!(canvas instanceof popup.HTMLCanvasElement)) {
-      this.fail("Dual Window page has no bottom screen canvas");
+      this.fail("dual_no_canvas");
       return;
     }
     const sizer = new CanvasSizer(canvas, popup);
@@ -89,14 +90,14 @@ export class DualWindow {
       this.events.attached(popup);
     } catch (error) {
       sizer.disconnect();
-      this.fail(`Dual Window surface failed: ${describe(error)}`);
+      this.fail("dual_surface_failed", describe(error));
     }
   }
 
-  private fail(message: string): void {
+  private fail(message: ShellMessage, cause?: string): void {
     this.close();
     this.events.closed();
-    this.events.failed(message);
+    this.events.failed(message, cause);
   }
 
   private release(): void {

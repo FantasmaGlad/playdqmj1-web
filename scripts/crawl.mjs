@@ -1,13 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { PAGES } from "./pages.mjs";
+import { ADDRESSES } from "../src/pages/index.ts";
+import { ORIGIN } from "../src/pages/layout.ts";
 
-const ORIGIN = "https://play.dqmj1.wiki";
-const PATHS = PAGES.filter((page) => page.endsWith("index.html")).map((page) => `/${page.replace(/\/?index\.html$/, "")}`);
+export const INDEXNOW_PROOF = "c8356111a91275402afab729cc32e01a";
 
 export function writeCrawlFiles(out) {
-  const urls = PATHS.map((path) => `  <url><loc>${ORIGIN}${path}</loc></url>`);
+  const urls = ADDRESSES.map((address) => `  <url><loc>${address}</loc></url>`);
+  writeFileSync(join(out, `${INDEXNOW_PROOF}.txt`), INDEXNOW_PROOF, "utf8");
   writeFileSync(join(out, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /ws\n\nSitemap: ${ORIGIN}/sitemap.xml\n`, "utf8");
   writeFileSync(
     join(out, "sitemap.xml"),

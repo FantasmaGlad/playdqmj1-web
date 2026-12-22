@@ -1,6 +1,7 @@
 import type { ContractValidator, RomSummary } from "./contract.js";
 import { type LoadedRom, type RomClient, type RomDigest, RomError } from "./rom-client.js";
 import { describe, recordName } from "./rom-protocol.js";
+import type { ShellMessage } from "./status-view.js";
 import type { StoppedCopy } from "./stopped-copy.js";
 
 export interface RomEngine {
@@ -10,27 +11,24 @@ export interface RomEngine {
 }
 
 export interface RomEvents {
-  progress(message: string): void;
+  reading(): void;
   prompt(): void;
   mounted(summary: RomSummary, stored: boolean): void;
-  failed(message: string, stored: boolean): void;
+  failed(message: ShellMessage, cause: string, stored: boolean): void;
   heldBack(): void;
-  notKept(message: string): void;
+  notKept(cause: string): void;
   log(message: string): void;
 }
 
 interface RomSource {
   readonly stored: boolean;
-  readonly unreadable: string;
-  readonly refused: string;
+  readonly unreadable: ShellMessage;
+  readonly refused: ShellMessage;
   read(): Promise<LoadedRom | null>;
   accepted(engine: RomEngine, rom: LoadedRom): void;
 }
 
 type Outcome = "mounted" | "failed" | "superseded";
-
-const NO_STORAGE = "This browser does not let the page keep files, so the ROM has to be opened at each visit.";
-const NOT_RUNNING = "The ROM was not opened because the engine is not running. Reload the page, then open it again.";
 
 export class RomLoader {
   private turn = 0;
@@ -67,8 +65,8 @@ export class RomLoader {
   async restore(): Promise<boolean> {
     const outcome = await this.load({
       stored: true,
-      unreadable: "The stored ROM could not be read. Open the ROM file again.",
-      refused: "The engine refused the stored ROM, which was removed. Open another ROM file.",
+      unreadable: "stored_unreadable",
+      refused: "stored_refused",
       read: () => this.roms.openCached(),
       accepted: (engine, { name, bytes }) => {
         if (name !== null) void this.check(engine, name, bytes);
@@ -84,15 +82,15 @@ export class RomLoader {
 
   async open(file: Blob): Promise<boolean> {
     if (this.lost) {
-      this.events.failed(NOT_RUNNING, false);
+      this.events.failed("not_running", "", false);
       return false;
     }
     this.roms.restart();
-    this.events.progress("Reading ROM");
+    this.events.reading();
     const outcome = await this.load({
       stored: false,
-      unreadable: "The selected file could not be read.",
-      refused: "The engine refused the selected file.",
+      unreadable: "file_unreadable",
+      refused: "file_refused",
       read: () => this.roms.openFile(file),
       accepted: (engine, { bytes }) => void this.keep(engine, file, bytes),
     });
@@ -102,9 +100,9 @@ export class RomLoader {
 
   private async load(source: RomSource): Promise<Outcome> {
     const turn = ++this.turn;
-    const fail = (summary: string, error: unknown): Outcome => {
+    const fail = (message: ShellMessage, error: unknown): Outcome => {
       if (turn !== this.turn) return "superseded";
-      this.fail(`${summary} ${describe(error)}`, source.stored);
+      this.fail(message, describe(error), source.stored);
       return "failed";
     };
     let rom: LoadedRom | null;
@@ -112,12 +110,12 @@ export class RomLoader {
       rom = await source.read();
     } catch (error) {
       const denied = error instanceof RomError && error.stage === "storage access";
-      return fail(denied ? NO_STORAGE : source.unreadable, error);
+      return fail(denied ? "no_storage" : source.unreadable, error);
     }
     const engine = await this.engine;
     if (turn !== this.turn) return "superseded";
     if (!engine || this.lost) {
-      if (!source.stored) this.events.failed(NOT_RUNNING, false);
+      if (!source.stored) this.events.failed("not_running", "", false);
       return "failed";
     }
     if (!rom) {
@@ -135,7 +133,7 @@ export class RomLoader {
       if (typeof error !== "string") {
         this.copy = rom.name;
         this.engineLost();
-        return fail("The engine failed while opening the ROM.", error);
+        return fail("engine_failed", error);
       }
       if (rom.name !== null) await this.roms.discard(rom.name).catch((failure: unknown) => this.events.log(describe(failure)));
       return fail(source.refused, error);
@@ -144,8 +142,8 @@ export class RomLoader {
     return "mounted";
   }
 
-  private fail(message: string, stored: boolean): void {
-    this.events.failed(message, stored);
+  private fail(message: ShellMessage, cause: string, stored: boolean): void {
+    this.events.failed(message, cause, stored);
     if (stored && !this.lost) this.events.prompt();
   }
 
@@ -168,7 +166,7 @@ export class RomLoader {
       this.show(engine, generation, digest);
     } catch (error) {
       const damaged = error instanceof RomError && error.stage === "integrity" && bytes === this.mounted;
-      if (damaged) this.fail(`The stored ROM is damaged. Open the ROM file again. ${describe(error)}`, true);
+      if (damaged) this.fail("stored_damaged", describe(error), true);
       else this.events.log(describe(error));
     }
   }
@@ -181,7 +179,7 @@ export class RomLoader {
       if (digest.storageError !== null) throw new RomError("storage", digest.storageError);
       this.recorded(bytes, digest);
     } catch (error) {
-      this.events.notKept(`ROM not kept for the next visit. ${describe(error)}`);
+      this.events.notKept(describe(error));
       return;
     }
     const persisted = await this.storage.persist().catch(() => false);

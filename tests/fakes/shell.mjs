@@ -10,8 +10,9 @@ import { StoppedCopy } from "../../build/js/shell/stopped-copy.js";
 import { FakeElement, FakeWindow, statusDom } from "./dom.mjs";
 import { FakePort } from "./port.mjs";
 import { FakeSession } from "./session.mjs";
+import { shell as text } from "./text.mjs";
 
-const text = { type: "string" };
+const string = { type: "string" };
 const settings = {
   display_mode: { type: "string", enum: ["adaptive", "classic_ds", "split_screen", "dual_window"] },
   quality_preset: { type: "string", enum: ["classic", "high", "ultra"] },
@@ -22,8 +23,8 @@ const schema = {
     ...settings,
     settings: { type: "object", properties: settings, required: Object.keys(settings), additionalProperties: false },
     rom_summary: { type: "object" },
-    gpu_summary: { type: "object", properties: { backend: text, adapter: text } },
-    ui_event: { type: "object", properties: { event: text, setting: text, value: text } },
+    gpu_summary: { type: "object", properties: { backend: string, adapter: string } },
+    ui_event: { type: "object", properties: { event: string, setting: string, value: string } },
   },
 };
 
@@ -63,7 +64,7 @@ export function mountShell(answer, stored = null, storage = new FakeStorage(stor
   const view = new FakeWindow();
   const session = new FakeSession();
   const dom = statusDom();
-  const status = new StatusView(dom, view);
+  const status = new StatusView(dom, text, view);
   const log = [];
   const validator = new ContractValidator(schema);
   const settings = new SettingsStore(() => storage, validator, (message) => log.push(message));

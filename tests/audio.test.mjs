@@ -3,6 +3,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import test from "node:test";
 
 import { AudioOutput } from "../build/js/shell/audio.js";
+import { said as english } from "./fakes/text.mjs";
 
 function setup(t, { addModule = async () => {}, fetchModule = async () => ({}) } = {}) {
   const contexts = [];
@@ -42,7 +43,7 @@ function setup(t, { addModule = async () => {}, fetchModule = async () => ({}) }
   const said = [];
   const state = { rom: new Uint8Array([9, 8, 7, 6]) };
   const events = {
-    failed: (message) => said.push(message),
+    failed: (message, cause) => said.push(english(message, cause)),
     working: () => calls.push(["working"]),
     log: (message) => said.push(`log: ${message}`),
   };
@@ -78,7 +79,8 @@ test("a browser without audio support is told once", async (t) => {
   delete globalThis.AudioContext;
   await gesture();
   await gesture(1);
-  assert.deepEqual(said, ["", "log: "].map((prefix) => `${prefix}Audio unavailable: ReferenceError: AudioContext is not defined`));
+  const cause = "ReferenceError: AudioContext is not defined";
+  assert.deepEqual(said, [`Audio unavailable: ${cause}`, `log: audio_unavailable: ${cause}`]);
 });
 
 test("a lasting failure is retried at growing intervals and announced once", async (t) => {
@@ -105,7 +107,7 @@ test("a processor that keeps dying is spaced out, and every cause is announced",
   assert.equal(nodes.length, 2);
   await gesture(1);
   nodes[2].onprocessorerror(processorError("out of memory"));
-  assert.deepEqual(said, ["Audio unavailable: trap", "log: Audio unavailable: trap", "Audio unavailable: out of memory"]);
+  assert.deepEqual(said, ["Audio unavailable: trap", "log: audio_unavailable: trap", "Audio unavailable: out of memory"]);
 });
 
 test("a failure after a minute of sound is announced again and retried at once", async (t) => {
@@ -122,7 +124,7 @@ test("a failure after a minute of sound is announced again and retried at once",
   assert.equal(nodes.length, 2);
   await gesture(60);
   nodes[1].onprocessorerror(processorError("trap"));
-  assert.deepEqual(said, ["Audio unavailable: 404", "log: Audio unavailable: 404", "Audio unavailable: trap", "Audio unavailable: trap"]);
+  assert.deepEqual(said, ["Audio unavailable: 404", "log: audio_unavailable: 404", "Audio unavailable: trap", "Audio unavailable: trap"]);
 });
 
 test("a report shows that the sound works, and one the engine rejects is announced once", async (t) => {

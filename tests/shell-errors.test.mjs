@@ -5,6 +5,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { StatusView } from "../build/js/shell/status-view.js";
 import { FakeWindow, statusDom } from "./fakes/dom.mjs";
 import { cached, empty, mountShell } from "./fakes/shell.mjs";
+import { shell as text } from "./fakes/text.mjs";
 
 test("a GPU failure stays visible with its cause, with or without a stored ROM", async () => {
   for (const answer of [empty, cached]) {
@@ -123,19 +124,19 @@ test("a file refused before the game starts is explained over the stored ROM", a
 test("an error is announced over the game once, not again when another is resolved", () => {
   const view = new FakeWindow();
   const dom = statusDom();
-  const status = new StatusView(dom, view);
+  const status = new StatusView(dom, text, view);
   status.play(true);
-  status.fail("rom", "refused");
-  status.fail("storage", "not kept");
-  status.say("Diagnostics copied");
+  status.fail("rom", "file_refused", { cause: "header crc" });
+  status.fail("storage", "not_kept", { cause: "full" });
+  status.say("copied");
   status.resolve("storage");
   assert.equal(dom.notice.textContent, "Diagnostics copied");
 });
 
 test("an alert is not written again when nothing changed", () => {
   const dom = statusDom();
-  const status = new StatusView(dom, new FakeWindow());
-  status.fail("gpu", "GPU unavailable");
+  const status = new StatusView(dom, text, new FakeWindow());
+  status.fail("gpu", "gpu_unavailable", { cause: "no adapter" });
   const written = [];
   Object.defineProperty(dom.error, "textContent", { set: (text) => written.push(text) });
   status.resolve("audio");
@@ -146,11 +147,11 @@ test("a notice keeps its whole time when it replaces another", () => {
   const view = new FakeWindow();
   const dom = statusDom();
   dom.panel.hidden = true;
-  const status = new StatusView(dom, view);
-  status.say("first");
-  status.say("second");
+  const status = new StatusView(dom, text, view);
+  status.say("reading");
+  status.say("copied");
   view.timers[0]?.();
-  assert.deepEqual([dom.notice.hidden, dom.notice.textContent], [false, "second"]);
+  assert.deepEqual([dom.notice.hidden, dom.notice.textContent], [false, "Diagnostics copied"]);
   view.timers[1]();
   assert.equal(dom.notice.hidden, true);
 });

@@ -19,6 +19,7 @@ const SECURITY = Object.fromEntries(
   [...renderNginxHeaders().matchAll(/^add_header (\S+) "(.*)" always;$/gm)].map(([, name, value]) => [name.toLowerCase(), value]),
 );
 const CONTACT = "/.well-known/security.txt";
+const MISSING = "<title>404</title>";
 const SITE = {
   "/": ["index.html", "text/html", REVALIDATED, "<title>home</title>"],
   "/status": ["status/index.html", "text/html", REVALIDATED, "<title>status</title>"],
@@ -44,6 +45,7 @@ function scratch(t) {
 
 function deployedSite(t, contents = {}) {
   const root = scratch(t);
+  writeFileSync(join(root, "404.html"), MISSING);
   const resources = {};
   for (const [path, [file, type, cache, original]] of Object.entries(SITE)) {
     const body = Buffer.from(contents[path] ?? original);
@@ -56,7 +58,7 @@ function deployedSite(t, contents = {}) {
 }
 
 async function serve(t, resources, encode = { name: "br", pack: brotliCompressSync }) {
-  const absent = resource("text/html", "no-store", "missing", 404);
+  const absent = resource("text/html", "no-store", MISSING, 404);
   const server = createServer((request, response) => {
     const { status, headers, body } = resources[request.url] ?? resources.absent?.() ?? absent;
     response.writeHead(status, { ...headers, "content-encoding": encode.name });
@@ -124,13 +126,15 @@ test("a cached 404 answer is reported, on the second request too", async (t) => 
   const site = deployedSite(t);
   const answers = ["MISS", "HIT"];
   site.resources.absent = () => {
-    const answer = resource("text/html", "no-store", "missing", 404);
+    const answer = resource("text/html", "no-store", MISSING, 404);
     answer.headers["cf-cache-status"] = answers.shift();
     return answer;
   };
   assert.deepEqual((await failuresOf(t, site)).failures, ["/assets/absent-00000000.js: the edge caches the 404 answer (HIT)"]);
-  site.resources.absent = () => resource("text/html", HOURLY, "missing", 404);
+  site.resources.absent = () => resource("text/html", HOURLY, MISSING, 404);
   assert.match((await failuresOf(t, site)).failures[0], /Cache-Control is public, max-age=3600, expected no-store/);
+  site.resources.absent = () => resource("text/html", "no-store", "404 Not Found", 404);
+  assert.match((await failuresOf(t, site)).failures[0], /^\/assets\/absent-00000000\.js: the content differs from the package/);
 });
 
 test("the contact file is renewed a month before it expires", async (t) => {

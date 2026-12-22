@@ -3,10 +3,10 @@ export interface SectionView {
   nodes(): HTMLElement[];
 }
 
-function outdatedNotice(): HTMLElement {
+function outdatedNotice(text: string): HTMLElement {
   const line = document.createElement("p");
   line.className = "outdated";
-  line.textContent = "Update failed. These results come from the last successful request.";
+  line.textContent = text;
   return line;
 }
 
@@ -14,6 +14,8 @@ export class Section {
   private key = "";
   private content: HTMLElement[] = [];
   private notice: HTMLElement | null = null;
+
+  constructor(private readonly updateFailed: string) {}
 
   get isEmpty(): boolean {
     return this.content.length === 0;
@@ -34,7 +36,7 @@ export class Section {
 
   markOutdated(): boolean {
     if (this.isEmpty || this.notice) return false;
-    this.notice = outdatedNotice();
+    this.notice = outdatedNotice(this.updateFailed);
     return true;
   }
 

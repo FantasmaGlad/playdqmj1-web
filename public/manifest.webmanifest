@@ -2,7 +2,7 @@
   "id": "/",
   "name": "PlayDQMJ1",
   "short_name": "PlayDQMJ1",
-  "description": "Browser client for Dragon Quest Monsters: Joker. Requires a ROM file.",
+  "description": "The monsters and the music of Dragon Quest Monsters: Joker, from your own ROM.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/",

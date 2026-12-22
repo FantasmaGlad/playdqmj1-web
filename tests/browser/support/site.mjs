@@ -32,6 +32,7 @@ export async function startSite(root) {
   const held = [];
   const prologues = [];
   const replies = new Map();
+  const absent = { body: readFileSync(join(root, "404.html")), type: TYPES[".html"] };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
     requests.push(url.pathname + url.search);
@@ -47,9 +48,10 @@ export async function startSite(root) {
     const found = gone.some((pattern) => pattern.test(url.pathname)) ? null : fileFor(root, url.pathname);
     const added = prologues.filter(({ pattern }) => pattern.test(url.pathname));
     response.setHeader("Cache-Control", found && added.length === 0 ? cacheControl(url.pathname) : NOT_CACHED);
-    response.writeHead(found ? 200 : 404, { "Content-Type": found?.type ?? "text/plain" });
+    const { body, type } = found ?? absent;
+    response.writeHead(found ? 200 : 404, { "Content-Type": type });
     for (const { code } of added) response.write(code);
-    response.end(found?.body ?? "not found");
+    response.end(body);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {

@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 import { filesUnder } from "./file-tree.mjs";
-import { PAGES } from "./pages.mjs";
 
 const errors = [];
 const tsFiles = filesUnder("src");
@@ -21,16 +19,6 @@ for (const file of tsFiles) {
     if (rule.re.test(src)) {
       errors.push(`${file}: ${rule.msg}`);
     }
-  }
-}
-
-for (const file of PAGES.map((page) => join("public", page))) {
-  const html = readFileSync(file, "utf8");
-  if (/https?:\/\/(?!play\.dqmj1\.wiki\/)/i.test(html)) {
-    errors.push(`${file}: external URLs are forbidden`);
-  }
-  if (/src="\/js\/|href="\/[a-z-]+\.css"/.test(html)) {
-    errors.push(`${file}: scripts and styles must come from the hashed /assets/ bundle`);
   }
 }
 
