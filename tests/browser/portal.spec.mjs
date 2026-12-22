@@ -63,6 +63,24 @@ test("the status and the totals fail independently", async ({ page, site }) => {
   await expect(page.locator("dl")).toContainText("7");
 });
 
+test("a page opened in the background shows current results when it is displayed", async ({ page, site }) => {
+  await page.addInitScript(() => {
+    let hidden = true;
+    Object.defineProperty(Document.prototype, "hidden", { get: () => hidden });
+    window.display = () => {
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+  });
+  serveStatus(site, 1);
+  await page.goto(`${site.origin}/status`);
+  await expect.poll(() => apiRequests(site)).toEqual(expect.arrayContaining(["/api/v1/status", "/api/v1/stats"]));
+  serveStatus(site, 9);
+  await page.evaluate(() => window.display());
+  await expect(page.locator("dl")).toContainText(/Players online\s*9/);
+  expect(apiRequests(site)).toHaveLength(4);
+});
+
 test("a rate limit never exceeds the quota window", async ({ page, site }) => {
   site.replies.set("/api/v1/replays", () => ({ status: 429, headers: { "Retry-After": "9999999999" }, body: {} }));
   await page.goto(`${site.origin}/replays`);

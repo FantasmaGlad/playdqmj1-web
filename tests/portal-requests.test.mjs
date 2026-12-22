@@ -19,12 +19,14 @@ test("portal links preserve the game and pages load no game runtime", () => {
 test("responses must be valid UTF-8 JSON within the decoded size limit", async (t) => {
   const signal = new AbortController().signal;
   const headers = { "Content-Type": "application/json; charset=utf-8" };
-  const load = () => getPage("/api/v1/status", (data) => data, signal);
+  const load = (source = "preload") => getPage("/api/v1/status", (data) => data, signal, source);
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("{}", { headers }));
-  assert.deepEqual(await load(), {});
-  const [, options] = fetch.mock.calls[0].arguments;
-  assert.equal(options.mode, "cors");
-  assert.equal(options.credentials, "same-origin");
+  for (const [source, mode] of [["preload", "cors"], ["server", "same-origin"]]) {
+    assert.deepEqual(await load(source), {});
+    const [, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(options.mode, mode);
+    assert.equal(options.credentials, "same-origin");
+  }
   for (const response of [
     Object.defineProperty(new Response("{}", { headers }), "redirected", { value: true }),
     new Response("{}"),
@@ -46,7 +48,7 @@ test("responses must be valid UTF-8 JSON within the decoded size limit", async (
 test("expired cursors, temporary outages and rate limits are actionable", async (t) => {
   const signal = new AbortController().signal;
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 409 }));
-  const load = () => getPage("/api/v1/leaderboards", () => null, signal);
+  const load = () => getPage("/api/v1/leaderboards", () => null, signal, "server");
   await assert.rejects(load(), { status: 409, message: /first page/ });
   for (const [code, seconds, waitMs] of [
     [429, "4", 4000], [503, "15", 15000], [429, "?", 60000], [429, "-5", 60000],
@@ -82,7 +84,7 @@ class Element extends EventTarget {
   click() { this.dispatchEvent(new Event("click")); }
 }
 
-function mount(t, page) {
+function mount(t, page, hidden = false) {
   const elements = { refresh: new Element(), message: new Element(), results: new Element(), pager: new Element() };
   if (page !== "status") {
     Object.assign(elements, { next: new Element(), previous: new Element(), position: new Element() });
@@ -90,7 +92,7 @@ function mount(t, page) {
   const untested = new Element();
   untested.dataset.league = "untested";
   const document = Object.assign(new EventTarget(), {
-    hidden: false,
+    hidden,
     body: { dataset: { page } },
     querySelector: (selector) => elements[selector.slice(1)] ?? null,
     querySelectorAll: () => page === "leaderboards" ? [untested] : [],
@@ -353,6 +355,31 @@ test("status and totals fail and recover independently", async (t) => {
   assert.equal(results.children.length, 6);
   assert.equal(online(), "9");
   assert.match(results.children[0].textContent, /last successful request/);
+});
+
+function requestModes(fetch) {
+  return fetch.mock.calls.map((call) => call.arguments[1].mode);
+}
+
+test("only the first request of a visible page uses its preloaded response", async (t) => {
+  const { refresh } = mount(t, "replays");
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ available: false, items: [], nextCursor: null }));
+  await import("../build/js/portal/portal.js?visible");
+  await nextTick();
+  refresh.click();
+  await nextTick();
+  assert.deepEqual(requestModes(fetch), ["cors", "same-origin"]);
+});
+
+test("a page opened in the background asks the server when it is displayed", async (t) => {
+  const { hide } = mount(t, "replays", true);
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ available: false, items: [], nextCursor: null }));
+  await import("../build/js/portal/portal.js?background");
+  await nextTick();
+  assert.deepEqual(requestModes(fetch), []);
+  hide(false);
+  await nextTick();
+  assert.deepEqual(requestModes(fetch), ["same-origin"]);
 });
 
 test("each page preloads its first API responses", () => {

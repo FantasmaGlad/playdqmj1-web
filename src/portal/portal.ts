@@ -1,5 +1,5 @@
 import { boardResults, replayResults, statsResults, statusResults } from "./render.js";
-import { getPage, PortalError } from "./request.js";
+import { getPage, PortalError, type ResponseSource } from "./request.js";
 import { Section, type SectionView } from "./section.js";
 import {
   type League,
@@ -36,6 +36,7 @@ class Portal {
   private continuation: string | null = null;
   private active: AbortController | undefined;
   private timer: number | undefined;
+  private source: ResponseSource = "preload";
   private retryAt = 0;
   private pending = true;
 
@@ -50,6 +51,7 @@ class Portal {
     this.previous?.addEventListener("click", () => this.turnTo(this.shown.cursors.slice(0, -1)));
     document.addEventListener("visibilitychange", () => this.visibilityChanged());
     this.visibilityChanged();
+    this.source = "server";
   }
 
   private restart(league: League): void {
@@ -86,8 +88,8 @@ class Portal {
   private requests(target: Target, signal: AbortSignal): Promise<LoadedView>[] {
     if (this.page === "status") {
       return [
-        getPage("/api/v1/status", validateServerStatus, signal).then((data) => ({ data, nodes: () => statusResults(data) })),
-        getPage("/api/v1/stats", validateStats, signal).then((data) => ({ data, nodes: () => statsResults(data) })),
+        getPage("/api/v1/status", validateServerStatus, signal, this.source).then((data) => ({ data, nodes: () => statusResults(data) })),
+        getPage("/api/v1/stats", validateStats, signal, this.source).then((data) => ({ data, nodes: () => statsResults(data) })),
       ];
     }
     return [this.page === "leaderboards" ? this.board(target, signal) : this.replays(target, signal)];
@@ -97,7 +99,7 @@ class Portal {
     const query = new URLSearchParams({ league });
     const cursor = cursors.at(-1);
     if (cursor) query.set("cursor", cursor);
-    const data = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal);
+    const data = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal, this.source);
     if (data.league !== league || (data.items[0]?.rank ?? 1) !== cursors.length * PAGE_ENTRIES + 1) {
       throw new PortalError("The results do not match the requested league or page.");
     }
@@ -106,7 +108,8 @@ class Portal {
 
   private async replays({ cursors }: Target, signal: AbortSignal): Promise<LoadedView> {
     const cursor = cursors.at(-1);
-    const data = await getPage(`/api/v1/replays${cursor ? `?cursor=${cursor}` : ""}`, validateReplaysPayload, signal);
+    const url = `/api/v1/replays${cursor ? `?cursor=${cursor}` : ""}`;
+    const data = await getPage(url, validateReplaysPayload, signal, this.source);
     return { data, nodes: () => replayResults(data), next: data.nextCursor };
   }
 

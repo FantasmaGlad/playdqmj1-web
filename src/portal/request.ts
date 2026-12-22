@@ -1,5 +1,8 @@
 const MAX_BYTES = 32 * 1024;
 const QUOTA_WINDOW_MS = 60_000;
+const REQUEST_MODES = { preload: "cors", server: "same-origin" } as const;
+
+export type ResponseSource = keyof typeof REQUEST_MODES;
 
 export class PortalError extends Error {
   constructor(message: string, readonly status = 0, readonly waitMs = 0) {
@@ -54,11 +57,12 @@ export async function getPage<T>(
   url: string,
   validate: (data: unknown) => T | null,
   signal: AbortSignal,
+  source: ResponseSource,
 ): Promise<T> {
   const controller = new AbortController();
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
-    mode: "cors",
+    mode: REQUEST_MODES[source],
     credentials: "same-origin",
     signal: AbortSignal.any([signal, controller.signal, AbortSignal.timeout(10_000)]),
   });
