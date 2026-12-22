@@ -21,7 +21,8 @@ export interface AudioAssets {
 }
 
 export interface AudioEvents {
-  report(message: string): void;
+  failed(message: string): void;
+  working(): void;
   log(message: string): void;
 }
 
@@ -32,12 +33,19 @@ interface SentCommand {
   readonly end: number;
 }
 
+const SECOND_RETRY_MS = 1_000;
+const LONGEST_RETRY_MS = 60_000;
+
 export class AudioOutput {
   private context: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private module: Promise<WebAssembly.Module> | null = null;
   private archiveRom: Uint8Array | null = null;
+  private openedAt = 0;
+  private retryAt = 0;
+  private retryDelay = 0;
   private readonly sent = new Map<number, SentCommand>();
+  private readonly announced = new Set<string>();
 
   constructor(
     private readonly assets: AudioAssets,
@@ -50,11 +58,12 @@ export class AudioOutput {
 
   resume(): void {
     if (typeof AudioContext === "undefined") return;
+    if (performance.now() < this.retryAt) return;
     try {
       const context = this.context ?? this.open();
       if (context.state !== "running") context.resume().catch((error: unknown) => this.fail(context, error));
     } catch (error) {
-      this.events.report(`Audio unavailable: ${describe(error)}`);
+      this.unavailable(error);
     }
   }
 
@@ -86,6 +95,7 @@ export class AudioOutput {
   }
 
   private open(): AudioContext {
+    this.openedAt = performance.now();
     const context = new AudioContext({ latencyHint: "interactive" });
     this.context = context;
     context.addEventListener("statechange", () => this.stateChanged(context));
@@ -104,7 +114,8 @@ export class AudioOutput {
     });
     node.port.onmessage = (event: MessageEvent<unknown>) => {
       if (node !== this.node || !(event.data instanceof Uint32Array)) return;
-      if (!this.sink.report_audio(event.data)) this.events.report("Audio report rejected by the engine");
+      if (this.sink.report_audio(event.data)) this.events.working();
+      else this.announce("Audio report rejected by the engine");
     };
     node.onprocessorerror = (event) => this.fail(context, errorDetail(event, "the audio processor stopped"));
     node.connect(context.destination);
@@ -116,7 +127,7 @@ export class AudioOutput {
   private post(node: AudioWorkletNode, { tag, payload, start, end }: SentCommand): void {
     const rom = this.rom();
     if (end > 0 && (!rom || end > rom.length)) {
-      this.events.report("Sound archive outside the loaded ROM");
+      this.announce("Sound archive outside the loaded ROM");
       return;
     }
     const bytes = end > 0 && rom ? rom.slice(start, end) : payload.slice();
@@ -135,7 +146,27 @@ export class AudioOutput {
     this.context = null;
     this.node = null;
     this.sink.clear_audio_report();
-    this.events.report(`Audio unavailable: ${describe(error)}`);
+    this.unavailable(error);
     if (context.state !== "closed") context.close().catch((failure: unknown) => this.events.log(describe(failure)));
+  }
+
+  private unavailable(error: unknown): void {
+    const now = performance.now();
+    if (now - this.openedAt >= LONGEST_RETRY_MS) {
+      this.retryDelay = 0;
+      this.announced.clear();
+    }
+    this.retryAt = now + this.retryDelay;
+    this.retryDelay = Math.min(Math.max(this.retryDelay * 2, SECOND_RETRY_MS), LONGEST_RETRY_MS);
+    this.announce(`Audio unavailable: ${describe(error)}`);
+  }
+
+  private announce(cause: string): void {
+    if (this.announced.has(cause)) {
+      this.events.log(cause);
+      return;
+    }
+    this.announced.add(cause);
+    this.events.failed(cause);
   }
 }

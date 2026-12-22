@@ -15,7 +15,7 @@ export function isEngineKey(code: string): boolean {
 export function bindKeyboard(view: Window, target: KeyTarget): void {
   let f3Held = false;
   view.addEventListener("keydown", (event) => {
-    target.gesture();
+    if (!event.repeat) target.gesture();
     if (event.ctrlKey || event.metaKey || event.altKey || !isEngineKey(event.code)) return;
     if (event.code === "F3" || f3Held || target.capturesKeys() || event.code === "Escape") event.preventDefault();
     if (event.code === "F3") f3Held = true;

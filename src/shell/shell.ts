@@ -58,7 +58,8 @@ export class Shell implements KeyTarget, BridgeHost {
       report: (message) => this.status.say(message),
     });
     this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
-      report: (message) => this.status.say(message),
+      failed: (message) => this.status.fail("audio", message),
+      working: () => this.status.resolve("audio"),
       log: (message) => view.console.warn(message),
     });
     this.displayMode = this.settings().display_mode;

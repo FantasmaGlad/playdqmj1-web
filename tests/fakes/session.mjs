@@ -24,6 +24,11 @@ export class FakeSession {
   resize() {}
   resize_secondary() {}
   next_audio_command() {}
+
+  report_audio() {
+    return true;
+  }
+
   clear_audio_report() {}
   key_down() {}
   key_up() {}

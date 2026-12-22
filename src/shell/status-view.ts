@@ -1,9 +1,10 @@
 const NOTICE_MS = 6_000;
 
-export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage";
+export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
 const BLOCKING: readonly ErrorSource[] = [...RELOAD_NEEDED, "stored_rom"];
+const BESIDE_PROGRESS: readonly ErrorSource[] = ["storage", "audio"];
 
 export interface StatusDom {
   readonly panel: HTMLElement;
@@ -35,12 +36,13 @@ export class StatusView {
   fail(source: ErrorSource, message: string): void {
     this.view.console.error(message);
     this.errors.set(source, message);
-    this.dom.status.textContent = "";
+    if (!BESIDE_PROGRESS.includes(source)) this.dom.status.textContent = "";
     this.render();
     if (this.dom.panel.hidden) this.notify(message);
   }
 
   resolve(...sources: ErrorSource[]): void {
+    if (!this.has(sources)) return;
     for (const source of sources) this.errors.delete(source);
     this.render();
   }

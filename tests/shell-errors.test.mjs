@@ -72,6 +72,29 @@ test("an error raised just before the panel leaves is repeated over the game", a
   assert.match(dom.notice.textContent, /^ROM not kept for the next visit\. .*full/);
 });
 
+test("a silent game says why beside its progress, then over the game, until the sound works", async (t) => {
+  globalThis.AudioContext = class { constructor() { throw new Error("no output device"); } };
+  t.after(() => { delete globalThis.AudioContext; delete globalThis.AudioWorkletNode; });
+  const { view, dom, start } = mountShell(cached);
+  await start();
+  view.dispatchEvent(new Event("pointerdown"));
+  assert.equal(dom.error.textContent, "Audio unavailable: no output device");
+  assert.match(dom.status.textContent, /^Indexing/);
+  view.frame(16);
+  assert.deepEqual([dom.panel.hidden, dom.notice.textContent], [true, "Audio unavailable: no output device"]);
+  const port = { postMessage: () => {} };
+  globalThis.AudioContext = class extends EventTarget {
+    state = "running";
+    audioWorklet = { addModule: async () => {} };
+  };
+  globalThis.AudioWorkletNode = class { port = port; connect() {} };
+  view.dispatchEvent(new Event("pointerdown"));
+  await nextTurn();
+  assert.equal(dom.error.textContent, "Audio unavailable: no output device");
+  port.onmessage({ data: new Uint32Array([1]) });
+  assert.equal(dom.error.textContent, "");
+});
+
 test("a file refused before the game starts is explained over the stored ROM", async () => {
   const { view, dom, shell, start } = mountShell((request) => (request.kind === "open_file"
     ? { id: request.id, kind: "rom", bytes: new Uint8Array([0]).buffer, name: null }
@@ -83,6 +106,18 @@ test("a file refused before the game starts is explained over the stored ROM", a
   assert.equal(dom.panel.hidden, true);
   assert.equal(dom.notice.hidden, false);
   assert.match(dom.notice.textContent, /^The engine refused the selected file\. .*header crc/);
+});
+
+test("an error is announced over the game once, not again when another is resolved", () => {
+  const view = new FakeWindow();
+  const dom = statusDom();
+  const status = new StatusView(dom, view);
+  status.play(true);
+  status.fail("rom", "refused");
+  status.fail("storage", "not kept");
+  status.say("Diagnostics copied");
+  status.resolve("storage");
+  assert.equal(dom.notice.textContent, "Diagnostics copied");
 });
 
 test("a notice keeps its whole time when it replaces another", () => {
