@@ -6,8 +6,17 @@ if [ "$#" -ne 2 ]; then
   exit 2
 fi
 
+scripts=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 client=$(realpath "$1")
 out=$(realpath -m "$2")
+target="$client/target"
+
+changes=$(git -C "$client" status --porcelain --untracked-files=all)
+if [ -n "$changes" ]; then
+  echo "$client has uncommitted changes, the modules would not match its revision" >&2
+  exit 1
+fi
+
 tools=$(mktemp -d)
 trap 'rm -rf "$tools"' EXIT
 
@@ -26,16 +35,31 @@ fetch "https://github.com/WebAssembly/binaryen/releases/download/version_131/$bi
   b5bf1f0eaf17c63ee588ff7a5954dc8f6ce2c26989051c66f24dfe9ece3e46db "$tools/binaryen.tgz"
 tar -xzf "$tools/binaryen.tgz" -C "$tools" "$binaryen/bin/wasm-opt"
 
-(cd "$client" && env -u RUSTC_WRAPPER cargo build \
-  -p playdqmj1-wasm -p playdqmj1-worklet --target wasm32-unknown-unknown --release --locked)
+build_modules() {
+  local sysroot commit flags
+  sysroot=$(rustc --print sysroot)
+  commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
+  flags=(
+    "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+    "--remap-path-prefix=$sysroot=/rust"
+    "--remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$commit"
+    "--remap-path-prefix=$client=/client"
+  )
+  RUSTC_WRAPPER='' CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}") cargo build \
+    -p playdqmj1-wasm -p playdqmj1-worklet --target wasm32-unknown-unknown --release --locked \
+    --target-dir "$target"
+}
+
+(cd "$client" && build_modules)
 
 mkdir -p "$out"
 for module in playdqmj1_wasm playdqmj1_worklet; do
   "$tools/$bindgen/wasm-bindgen" --target web --out-dir "$out" \
-    "$client/target/wasm32-unknown-unknown/release/$module.wasm"
+    "$target/wasm32-unknown-unknown/release/$module.wasm"
   "$tools/$binaryen/bin/wasm-opt" -Oz --strip-debug --enable-bulk-memory \
     --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
     --enable-reference-types --enable-multivalue "$out/${module}_bg.wasm" -o "$out/${module}_bg.wasm"
 done
 cp "$client/schema/contract-v0.schema.json" "$out/"
 git -C "$client" rev-parse HEAD > "$out/client-revision"
+"$scripts/check-local-paths.sh" "$out"/*.*
