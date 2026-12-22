@@ -15,7 +15,7 @@ const POLICY_HEADER = "Content-Security-Policy";
 const TRANSPORT_HEADER = "Strict-Transport-Security";
 const MIN_TRANSPORT_SECONDS = 31_536_000;
 
-const SECURITY_HEADERS = {
+export const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "same-origin",
