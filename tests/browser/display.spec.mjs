@@ -1,0 +1,108 @@
+import { expect, test } from "./support/fixtures.mjs";
+
+async function openDual(game, rom) {
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  const opened = game.page.waitForEvent("popup");
+  expect(await game.setSetting("display_mode", "dual_window")).toBe(true);
+  return opened;
+}
+
+const UNTOUCHED_CANVAS_WIDTH = 300;
+
+function boundToEngine(popup) {
+  return popup.evaluate((untouched) => {
+    const canvas = document.getElementById("bottom-screen");
+    return canvas !== null && canvas.width !== untouched && canvas.getContext("2d") === null;
+  }, UNTOUCHED_CANVAS_WIDTH);
+}
+
+function displayMode(game) {
+  return game.page.evaluate(() => window.playdqmj1.settings().display_mode);
+}
+
+test("the bottom screen and its keyboard come back after the popup reloads", async ({ game, rom }) => {
+  const popup = await openDual(game, rom);
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  await popup.reload();
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  expect(await displayMode(game)).toBe("dual_window");
+  for (const key of ["Escape", "ArrowDown", "ArrowRight"]) await popup.keyboard.press(key);
+  await expect.poll(async () => (await game.snapshot()).quality_preset).not.toBe("ultra");
+});
+
+test("closing the popup returns to the adaptive layout", async ({ game, rom }) => {
+  const popup = await openDual(game, rom);
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  await popup.close();
+  await expect.poll(() => displayMode(game)).toBe("adaptive");
+});
+
+test("a blocked popup refuses Dual Window and keeps the mode", async ({ game, page }) => {
+  await page.addInitScript(() => { window.open = () => null; });
+  await game.open();
+  await expect(game.status).toContainText("Joker ROM to start");
+  expect(await game.setSetting("display_mode", "split_screen")).toBe(true);
+  expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
+  expect(await displayMode(game)).toBe("split_screen");
+  await expect(game.status).toContainText("pop-ups");
+});
+
+test("Dual Window is refused on a WebGL display and the engine keeps running", async ({ game, page, rom }) => {
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "gpu", { value: undefined }); });
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  expect((await game.snapshot()).gpu_backend).toBe("Gl");
+  expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
+  const before = (await game.snapshot()).frame_index;
+  await expect.poll(async () => (await game.snapshot()).frame_index).toBeGreaterThan(before);
+});
+
+test("settings survive a reload and an unknown value is ignored", async ({ game, page }) => {
+  await game.open();
+  await game.ready();
+  await game.setSetting("quality_preset", "classic");
+  await game.setSetting("display_mode", "split_screen");
+  await page.reload();
+  await game.ready();
+  expect(await game.snapshot()).toMatchObject({ quality_preset: "classic", display_mode: "split_screen" });
+  await page.evaluate(() => localStorage.setItem("playdqmj1.settings.v0", '{"quality_preset":"cinema","vsync_mode":"unlocked"}'));
+  await page.reload();
+  await game.ready();
+  expect(await game.snapshot()).toMatchObject({ quality_preset: "ultra", vsync_mode: "unlocked", display_mode: "adaptive" });
+});
+
+test("a missing GPU stays explained with a stored ROM and offers a reload", async ({ game, page, rom }) => {
+  await game.open();
+  await game.choose(rom);
+  await expect.poll(async () => (await game.storedFiles()).length).toBe(1);
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "gpu", { value: undefined });
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.playdqmj1?.snapshot().rom_indexed_files)).toBe(2);
+  await expect(game.panel).toBeVisible();
+  await expect(game.error).toContainText("GPU unavailable");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+});
+
+test("without JavaScript the page explains what it needs", async ({ browser, site }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.goto(site.origin);
+  const message = page.locator("#panel noscript");
+  await expect(message).toBeVisible();
+  expect(await message.innerText()).toBe("Enable JavaScript and WebAssembly to run the game.");
+  await expect(page.locator("#status")).toBeEmpty();
+  await page.close();
+});
+
+test("the file choice shows its keyboard focus", async ({ game, page }) => {
+  await game.open();
+  const outline = () => page.locator(".file-btn").evaluate((label) => getComputedStyle(label).outlineStyle);
+  expect(await outline()).toBe("none");
+  await page.locator("#rom-input").focus();
+  expect(await outline()).toBe("solid");
+});
