@@ -92,6 +92,7 @@ export class RomLoader {
     try {
       this.mount(engine, rom.bytes);
     } catch (error) {
+      if (typeof error !== "string") return fail("The engine failed while opening the ROM.", error);
       if (rom.name !== null) await this.roms.discard(rom.name).catch((failure: unknown) => this.events.log(describe(failure)));
       return fail(source.refused, error);
     }
@@ -107,7 +108,11 @@ export class RomLoader {
   private mount(engine: RomEngine, bytes: Uint8Array): void {
     const json = engine.load_rom(bytes);
     this.mounted = bytes;
-    this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json));
+    try {
+      this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json));
+    } catch (error) {
+      this.events.log(`ROM summary rejected: ${describe(error)}`);
+    }
   }
 
   private async check(engine: RomEngine, name: string): Promise<void> {

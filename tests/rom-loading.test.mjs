@@ -222,3 +222,18 @@ test("an engine that stopped does not make a stored ROM look lost", async () => 
   await nextTurn();
   assert.deepEqual(said.slice(1), ["mounted 2", "ROM digest not shown: recursive use of an object"]);
 });
+
+test("only a refusal by the engine removes the stored copy", async () => {
+  const broken = fakeEngine();
+  broken.load_rom = () => { throw new Error("unreachable"); };
+  const failed = romPort({ cached: [5] });
+  const said = [];
+  assert.equal(await attached(new RomClient(() => failed), broken, said).restore(), false);
+  assert.deepEqual(failed.sent.map(({ kind }) => kind), ["open_cached"]);
+  assert.match(said.at(-2), /^stored: The engine failed while opening the ROM\. unreachable/);
+  const odd = fakeEngine();
+  odd.load_rom = () => "{";
+  const mounted = romPort({ cached: [5] });
+  assert.equal(await attached(new RomClient(() => mounted), odd, []).restore(), true);
+  assert.deepEqual(mounted.sent.map(({ kind }) => kind), ["open_cached", "verify"]);
+});
