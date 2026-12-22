@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PlayDQMJ1</title>
+    <meta name="description" content="Play Dragon Quest Monsters: Joker in the browser from your own ROM file. The ROM stays on your device." />
+    <link rel="canonical" href="/" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/assets/shell.css" />
     <link rel="modulepreload" href="/assets/shell.js" />
@@ -12,7 +14,8 @@
     <canvas id="screen" aria-label="Game screen"></canvas>
     <section id="panel" class="panel" aria-labelledby="title">
       <h1 id="title">PlayDQMJ1</h1>
-      <p id="status" role="status" aria-live="polite">Loading engine</p>
+      <p id="status" role="status" aria-live="polite"></p>
+      <noscript>Enable JavaScript and WebAssembly to run the game.</noscript>
       <p id="error" class="error" role="alert" hidden></p>
       <button id="reload" type="button" hidden>Reload</button>
       <label class="file-btn" for="rom-input">Open ROM<input id="rom-input" type="file" accept=".nds" autocomplete="off" /></label>
@@ -24,7 +27,6 @@
       </nav>
     </section>
     <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
-    <noscript>Enable JavaScript and WebAssembly to run the game.</noscript>
     <script type="module" src="/assets/shell.js"></script>
   </body>
 </html>

@@ -46,6 +46,7 @@ function audioAssets(view: Window & typeof globalThis): AudioAssets {
 
 async function boot(view: Window & typeof globalThis): Promise<void> {
   const status = new StatusView(statusDom(view.document), view);
+  status.say("Loading engine");
   try {
     const validator = new ContractValidator(schema);
     const roms = RomClient.ofWorker(ROM_WORKER_URL);

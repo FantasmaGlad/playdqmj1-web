@@ -92,14 +92,13 @@ button,
   justify-content: center;
 }
 
-.tabs a:hover,
+.tabs a:not([aria-current]):hover,
 button:hover,
 .file-btn:hover {
   background: var(--surface);
 }
 
 .tabs [aria-current],
-button.active,
 button[aria-pressed="true"].league {
   background: var(--ink);
   color: var(--bg);
@@ -111,7 +110,8 @@ button:disabled {
   cursor: not-allowed;
 }
 
-:focus-visible {
+:focus-visible,
+.file-btn:has(:focus-visible) {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
