@@ -99,6 +99,7 @@ export class ContractValidator {
   }
 
   private audit(definition: string, node: SchemaNode, path: string): void {
+    if (typeOf(node) !== "object") throw new ContractError(definition, path, `unsupported schema ${JSON.stringify(node)}`);
     const keywords = Object.keys(node);
     const unknown = keywords.find((keyword) => !KEYWORDS.has(keyword));
     if (unknown !== undefined) throw new ContractError(definition, path, `unsupported schema keyword ${unknown}`);
@@ -111,7 +112,7 @@ export class ContractValidator {
     if (this.resolve(definition, node, path).$ref !== undefined && node.$ref !== undefined) {
       throw new ContractError(definition, path, `unsupported reference chain from ${node.$ref}`);
     }
-    if (node.items) this.audit(definition, node.items, `${path}[]`);
+    if (node.items !== undefined) this.audit(definition, node.items, `${path}[]`);
     node.oneOf?.forEach((branch, index) => this.audit(definition, branch, `${path}|${index}`));
     for (const [key, child] of Object.entries(node.properties ?? {})) this.audit(definition, child, `${path}.${key}`);
   }

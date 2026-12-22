@@ -54,6 +54,7 @@ test("the validator names the definition and path of each violation", () => {
     [{ ...base, count: 1.5 }, /item\.count: expected integer\|null, got number/],
     [{ ...base, prefix: "PENDING" }, /item\.prefix: does not match/],
     [{ ...base, target: [1, 2] }, /item\.target: fewer than 3 items/],
+    [{ ...base, target: [1, 2, 3, 4] }, /item\.target: more than 3 items/],
     [{ ...base, target: [1, 2, "3"] }, /item\.target\[2\]: expected number/],
     [{ mode: "adaptive" }, /item: missing count/],
     [{ ...base, extra: true }, /item: unexpected extra/],
@@ -75,6 +76,13 @@ test("the validator refuses schemas it cannot enforce", () => {
     [{ type: "object", additionalProperties: { type: "string" } }, /unsupported schema for additionalProperties/],
     [{ $ref: "#/$defs/missing" }, /unresolved/],
     [{ $ref: "#/$defs/c" }, /unsupported reference chain/],
+    [{ $ref: "#/$defs/constructor" }, /unresolved/],
+    [{ oneOf: [{ type: "null" }, { type: "string", format: "uri" }] }, /a\|1: unsupported schema keyword format/],
+    [false, /^a: unsupported schema false$/],
+    [{ type: "object", properties: { size: false } }, /^a\.size: unsupported schema false$/],
+    [{ type: "array", items: false }, /^a\[\]: unsupported schema false$/],
+    [{ type: "array", items: [{ type: "string" }] }, /^a\[\]: unsupported schema \[/],
+    [{ oneOf: [null, { type: "string" }] }, /^a\|0: unsupported schema null$/],
   ];
   const others = { b: { type: "string" }, c: { $ref: "#/$defs/b" } };
   for (const [a, message] of refused) {
