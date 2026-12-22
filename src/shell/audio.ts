@@ -57,7 +57,6 @@ export class AudioOutput {
   }
 
   resume(): void {
-    if (typeof AudioContext === "undefined") return;
     if (performance.now() < this.retryAt) return;
     try {
       const context = this.context ?? this.open();

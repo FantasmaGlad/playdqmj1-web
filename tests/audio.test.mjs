@@ -73,6 +73,14 @@ test("a failed worklet is retried at the next gesture", async (t) => {
   assert.deepEqual([attempts, contexts.length, nodes.length], [2, 2, 1]);
 });
 
+test("a browser without audio support is told once", async (t) => {
+  const { said, gesture } = setup(t);
+  delete globalThis.AudioContext;
+  await gesture();
+  await gesture(1);
+  assert.deepEqual(said, ["", "log: "].map((prefix) => `${prefix}Audio unavailable: ReferenceError: AudioContext is not defined`));
+});
+
 test("a lasting failure is retried at growing intervals and announced once", async (t) => {
   const { contexts, said, gesture } = setup(t, { addModule: async () => { throw new Error("404"); } });
   const attempts = [];
