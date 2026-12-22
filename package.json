@@ -14,7 +14,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
-    "test": "node scripts/compile.mjs && node --test tests/*.test.mjs",
+    "test": "node scripts/compile.mjs && node --test --test-timeout=60000 tests/*.test.mjs",
     "test:browser": "playwright test",
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs"
