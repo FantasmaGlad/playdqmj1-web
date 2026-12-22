@@ -2,10 +2,16 @@ function missing(name) {
   return new DOMException(`${name} is missing`, "NotFoundError");
 }
 
+function locked(name) {
+  return new DOMException(`${name} is locked`, "NoModificationAllowedError");
+}
+
 export class FakeOpfs {
   files = new Map();
   locked = new Set();
   quota = 1 << 30;
+  limit = Infinity;
+  longestWrite = Infinity;
   stopWritesAt = Infinity;
   beforeRead = async () => {};
   clock = 0;
@@ -15,17 +21,24 @@ export class FakeOpfs {
     return this;
   }
 
+  get usage() {
+    return [...this.files.values()].reduce((sum, { bytes }) => sum + bytes.length, 0);
+  }
+
   async estimate() {
-    const usage = [...this.files.values()].reduce((sum, { bytes }) => sum + bytes.length, 0);
-    return { quota: this.quota, usage };
+    return { quota: this.quota, usage: this.usage };
   }
 
   names() {
     return [...this.files.keys()].sort();
   }
 
-  put(name, bytes) {
-    this.files.set(name, { bytes, lastModified: ++this.clock });
+  put(name, bytes, durable = bytes) {
+    this.files.set(name, { bytes, durable, lastModified: ++this.clock });
+  }
+
+  powerCut() {
+    for (const stored of this.files.values()) stored.bytes = stored.durable;
   }
 
   async *entries() {
@@ -41,6 +54,7 @@ export class FakeOpfs {
   }
 
   async removeEntry(name) {
+    if (this.locked.has(name)) throw locked(name);
     if (!this.files.delete(name)) throw missing(name);
   }
 
@@ -62,7 +76,7 @@ export class FakeOpfs {
       getFile: async () => this.file(name),
       createSyncAccessHandle: async () => this.access(name),
       move: async (parent, target) => {
-        if (this.locked.has(name)) throw new DOMException("locked", "NoModificationAllowedError");
+        for (const used of [name, target]) if (this.locked.has(used)) throw locked(used);
         const moved = this.files.get(name);
         this.files.delete(name);
         parent.files.set(target, moved);
@@ -71,19 +85,24 @@ export class FakeOpfs {
   }
 
   access(name) {
-    if (this.locked.has(name)) throw new DOMException("locked", "NoModificationAllowedError");
+    if (this.locked.has(name)) throw locked(name);
     this.locked.add(name);
     return {
       write: (slice, { at }) => {
         if (at >= this.stopWritesAt) throw new Error("tab closed");
-        const old = this.files.get(name).bytes;
-        const bytes = new Uint8Array(Math.max(old.length, at + slice.length));
+        const written = slice.subarray(0, this.longestWrite);
+        const { bytes: old, durable } = this.files.get(name);
+        const bytes = new Uint8Array(Math.max(old.length, at + written.length));
+        if (this.usage - old.length + bytes.length > this.limit) throw new DOMException("no space available", "QuotaExceededError");
         bytes.set(old);
-        bytes.set(slice, at);
-        this.put(name, bytes);
-        return slice.length;
+        bytes.set(written, at);
+        this.put(name, bytes, durable);
+        return written.length;
       },
-      flush() {},
+      flush: () => {
+        const stored = this.files.get(name);
+        stored.durable = stored.bytes;
+      },
       close: () => this.locked.delete(name),
     };
   }

@@ -12,6 +12,7 @@ const askElsewhere = await loadWorker(opfs, "second");
 const good = new Uint8Array(20 << 20).fill(1);
 const other = new Uint8Array(100).fill(9);
 const UNRECORDED = "dqmj1-rom.nds";
+const PART = "dqmj1-rom.part";
 
 function nameOf(bytes) {
   return recordName({ size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
@@ -21,6 +22,8 @@ function reset(...stored) {
   opfs.files.clear();
   opfs.locked.clear();
   opfs.quota = 1 << 30;
+  opfs.limit = Infinity;
+  opfs.longestWrite = Infinity;
   opfs.stopWritesAt = Infinity;
   opfs.beforeRead = async () => {};
   for (const bytes of stored) opfs.put(nameOf(bytes), bytes);
@@ -49,15 +52,82 @@ test("keeping a file replaces the stored copy under its size and digest", async 
   assert.equal((await ask({ id: 3, kind: "verify", name: cached.name })).sha256, reply.sha256);
 });
 
-test("an interrupted write keeps the previous copy", async () => {
+test("an interrupted write keeps the previous copy and leaves no partial file", async () => {
   reset(other);
   opfs.stopWritesAt = 16 << 20;
   const reply = await ask({ id: 1, kind: "keep", file: new Blob([good]) });
   assert.match(reply.storageError, /tab closed/);
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
   opfs.stopWritesAt = Infinity;
   assert.equal((await ask({ id: 2, kind: "open_cached" })).name, nameOf(other));
   await ask({ id: 3, kind: "keep", file: new Blob([good]) });
   assert.deepEqual(opfs.names(), [nameOf(good)]);
+});
+
+test("a write that runs out of space or falls short names its cause and leaves no partial file", async () => {
+  reset(other);
+  opfs.quota = 10 * (1 << 30);
+  opfs.limit = 10 << 20;
+  const full = await ask({ kind: "keep", file: new Blob([good]) });
+  assert.equal(full.storageError, "QuotaExceededError: no space available");
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+  reset(other);
+  opfs.longestWrite = 4 << 20;
+  const short = await ask({ kind: "keep", file: new Blob([good]) });
+  assert.equal(short.storageError, "short write at 0");
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+});
+
+test("a partial file left by a closed tab is removed at the next opening", async () => {
+  reset(other);
+  opfs.put(PART, good);
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+  reset();
+  opfs.put(PART, good);
+  assert.equal((await ask({ kind: "open_cached" })).kind, "empty");
+  assert.deepEqual(opfs.names(), []);
+});
+
+test("a partial file that another tab is writing is left to it", async () => {
+  reset(other);
+  opfs.put(PART, good);
+  opfs.locked.add(PART);
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+  assert.match((await ask({ kind: "keep", file: new Blob([good]) })).storageError, /^NoModificationAllowedError/);
+  assert.deepEqual(opfs.names(), [nameOf(other), PART].sort());
+});
+
+test("a copy that cannot take its name leaves no partial file", async () => {
+  reset();
+  opfs.put(nameOf(good), other);
+  opfs.locked.add(nameOf(good));
+  assert.match((await ask({ kind: "keep", file: new Blob([good]) })).storageError, /^NoModificationAllowedError/);
+  assert.deepEqual(opfs.names(), [nameOf(good)]);
+});
+
+test("a ROM is kept even when another tab still reads the previous copy", async () => {
+  reset(good);
+  opfs.locked.add(nameOf(good));
+  assert.equal((await ask({ kind: "keep", file: new Blob([other]) })).storageError, null);
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+});
+
+test("a kept copy survives a power cut", async () => {
+  reset();
+  await ask({ kind: "keep", file: new Blob([other]) });
+  opfs.powerCut();
+  assert.equal((await ask({ kind: "open_cached" })).bytes?.byteLength, other.length);
+});
+
+test("a ROM already stored is not written again, unless its copy is truncated", async () => {
+  reset(good);
+  const stored = opfs.files.get(nameOf(good));
+  await ask({ kind: "keep", file: new Blob([good]) });
+  assert.equal(opfs.files.get(nameOf(good)), stored);
+  opfs.put(nameOf(good), other);
+  await ask({ kind: "keep", file: new Blob([good]) });
+  assert.equal(opfs.files.get(nameOf(good)).bytes.length, good.length);
 });
 
 test("close requests to keep files store them in order", async () => {
@@ -127,19 +197,23 @@ test("reading the stored copy takes no exclusive lock", async () => {
   assert.deepEqual(replies.map((reply) => reply.kind), ["rom", "rom"]);
 });
 
-test("a file larger than the free quota is refused before any write", async () => {
+test("a file larger than the quota the browser announces is refused before any write", async () => {
   reset(other);
   opfs.quota = 10 << 20;
   const reply = await ask({ id: 1, kind: "keep", file: new Blob([good]) });
   assert.equal(reply.storageError, "20 MiB needed, 9 MiB available in this browser");
   assert.deepEqual(opfs.names(), [nameOf(other)]);
   opfs.quota = 30 << 20;
-  opfs.put("dqmj1-rom.part", good);
+  opfs.put(PART, good);
   assert.equal((await ask({ id: 2, kind: "keep", file: new Blob([good]) })).storageError, null);
 });
 
-test("discarding a copy is idempotent", async () => {
+test("discarding a copy is idempotent and a copy in use is reported", async () => {
   reset(good);
+  opfs.locked.add(nameOf(good));
+  const refused = await ask({ kind: "discard", name: nameOf(good) });
+  assert.deepEqual([refused.kind, refused.stage], ["error", "storage"]);
+  opfs.locked.clear();
   for (const id of [1, 2]) assert.equal((await ask({ id, kind: "discard", name: nameOf(good) })).kind, "discarded");
   assert.deepEqual(opfs.names(), []);
 });

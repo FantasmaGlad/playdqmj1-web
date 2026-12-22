@@ -1,7 +1,9 @@
 import { digest, expect, GamePage, recordName, test } from "./support/fixtures.mjs";
+import { syntheticRom } from "./support/synthetic-rom.mjs";
 
 const PROMPT = "Open a Dragon Quest Monsters: Joker ROM to start";
 const UNRECORDED = "dqmj1-rom.nds";
+const PART = "dqmj1-rom.part";
 
 test("the first visit prompts for a ROM, displays it and keeps it", async ({ game, rom }) => {
   await game.open();
@@ -60,6 +62,32 @@ test("a refused ROM names its cause and leaves the stored one", async ({ game, r
   await game.page.reload();
   await expect(game.panel).toBeHidden();
   expect(await game.storedFiles()).toEqual([[recordName(rom), rom.length]]);
+});
+
+test("a partial file left by an interrupted visit is removed at the next one", async ({ game, rom }) => {
+  await game.storeBeforeVisit({ [recordName(rom)]: rom, [PART]: rom.subarray(0, 4096) });
+  await game.open();
+  await expect(game.panel).toBeHidden();
+  await game.kept(rom);
+});
+
+test("a ROM that does not fit is played, reported and leaves the stored one alone", async ({ game, rom, site }) => {
+  site.prepend(/rom-worker.*\.js$/, `{
+    const { write } = FileSystemSyncAccessHandle.prototype;
+    FileSystemSyncAccessHandle.prototype.write = function (bytes, options) {
+      write.call(this, bytes.subarray(0, 4096), options);
+      throw new DOMException("no space available", "QuotaExceededError");
+    };
+  }`);
+  await game.storeBeforeVisit({ [recordName(rom)]: rom });
+  await game.open();
+  await expect(game.panel).toBeHidden();
+  await game.choose(syntheticRom({ fillerBytes: 2 << 20 }));
+  await expect(game.notice).toContainText("ROM not kept for the next visit.");
+  await expect(game.notice).toBeVisible();
+  await expect(game.notice).toContainText("QuotaExceededError: no space available");
+  await expect(game.panel).toBeHidden();
+  await game.kept(rom);
 });
 
 test("a truncated copy is removed with its cause", async ({ game, rom }) => {

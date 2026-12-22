@@ -1,4 +1,4 @@
-import { isStorageError, type MovableFileHandle, type SyncFileHandle, tolerate } from "./opfs.js";
+import { isStorageError, type MovableFileHandle, type SyncAccessHandle, type SyncFileHandle, tolerate } from "./opfs.js";
 import { digest, readBlob } from "./rom-bytes.js";
 import { isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, UNRECORDED_COPY } from "./rom-protocol.js";
 import { recordCopy } from "./unrecorded-copy.js";
@@ -18,6 +18,10 @@ export interface CachedRom {
 
 async function remove(root: FileSystemDirectoryHandle, name: string): Promise<void> {
   await tolerate(root.removeEntry(name), "NotFoundError");
+}
+
+async function removeUnlessInUse(root: FileSystemDirectoryHandle, name: string): Promise<void> {
+  await tolerate(root.removeEntry(name), "NotFoundError", "NoModificationAllowedError");
 }
 
 async function storedFiles(root: FileSystemDirectoryHandle): Promise<StoredFile[]> {
@@ -47,9 +51,7 @@ async function newestCopy(root: FileSystemDirectoryHandle): Promise<CachedRom | 
   return { name: stored.name, bytes: await readBlob(stored.file) };
 }
 
-async function writePart(root: FileSystemDirectoryHandle, bytes: Uint8Array): Promise<MovableFileHandle> {
-  const handle = await root.getFileHandle(PART_FILE, { create: true });
-  const access = await (handle as unknown as SyncFileHandle).createSyncAccessHandle();
+function writeSlices(access: SyncAccessHandle, bytes: Uint8Array): void {
   try {
     for (let offset = 0; offset < bytes.length; offset += ROM_SLICE_BYTES) {
       const slice = bytes.subarray(offset, offset + ROM_SLICE_BYTES);
@@ -59,7 +61,18 @@ async function writePart(root: FileSystemDirectoryHandle, bytes: Uint8Array): Pr
   } finally {
     access.close();
   }
-  return handle as MovableFileHandle;
+}
+
+async function writeCopy(root: FileSystemDirectoryHandle, name: string, bytes: Uint8Array): Promise<void> {
+  const part = await root.getFileHandle(PART_FILE, { create: true });
+  const access = await (part as unknown as SyncFileHandle).createSyncAccessHandle();
+  try {
+    writeSlices(access, bytes);
+    await (part as MovableFileHandle).move(root, name);
+  } catch (error) {
+    await removeUnlessInUse(root, PART_FILE);
+    throw error;
+  }
 }
 
 export class RomCache {
@@ -67,6 +80,7 @@ export class RomCache {
 
   async open(): Promise<CachedRom | null> {
     const root = await this.storage.getDirectory();
+    await removeUnlessInUse(root, PART_FILE);
     try {
       return await newestCopy(root);
     } catch (error) {
@@ -94,10 +108,10 @@ export class RomCache {
     if (!present) {
       await remove(root, PART_FILE);
       await this.requireSpace(bytes.length);
-      await (await writePart(root, bytes)).move(root, name);
+      await writeCopy(root, name, bytes);
     }
     for (const stored of await storedFiles(root)) {
-      if (stored.name !== name) await remove(root, stored.name);
+      if (stored.name !== name) await removeUnlessInUse(root, stored.name);
     }
   }
 
