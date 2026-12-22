@@ -1,20 +1,23 @@
-import { parseArgs } from "node:util";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-import { checkSite, SiteChecker } from "./site-checks.mjs";
+import { checkSite } from "./site-checks.mjs";
 
-const { positionals, values } = parseArgs({
-  allowPositionals: true,
-  options: { version: { type: "string" }, apex: { type: "boolean", default: false } },
-});
-if (positionals.length !== 1 || !/^https?:\/\//.test(positionals[0])) {
-  console.error("usage: node scripts/check-site.mjs <url> [--version <version>] [--apex]");
+const [url, root, ...rest] = process.argv.slice(2);
+if (!/^https?:\/\/[^/]+\/?$/.test(url ?? "") || !root || rest.length > 0) {
+  console.error("usage: node scripts/check-site.mjs <origin> <directory of the package: site or apex>");
+  process.exit(2);
+}
+if (!existsSync(join(root, "version.json"))) {
+  console.error(`${root} holds no version.json, it is not a directory of the package`);
   process.exit(2);
 }
 
-const checker = new SiteChecker(new URL(positionals[0]).origin, (line) => console.log(`ok ${line}`));
 try {
-  await checkSite(checker, { ...values, now: Date.now() });
+  const failures = await checkSite({ origin: url, root, now: Date.now(), report: (line) => console.log(`ok ${line}`) });
+  for (const failure of failures) console.error(`FAILED ${failure}`);
+  process.exitCode = failures.length > 0 ? 1 : 0;
 } catch (error) {
   console.error(`FAILED ${error.message}`);
-  process.exit(1);
+  process.exitCode = 1;
 }

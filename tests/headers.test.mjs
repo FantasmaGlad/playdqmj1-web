@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { headerDifferences, renderNginxHeaders } from "../scripts/security-headers.mjs";
+import { headerDifferences, renderNginxHeaders, transportDifferences } from "../scripts/security-headers.mjs";
 
 const POLICY =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; " +
@@ -60,4 +60,14 @@ test("a missing or approximate header is refused", () => {
     'Cross-Origin-Opener-Policy is "same-origin-allow-popups", expected "same-origin"',
   ]);
   assert.equal(headerDifferences({ ...EXPECTED, "referrer-policy": "strict-origin-when-cross-origin" }).length, 1);
+});
+
+test("the transport policy lasts one year and covers subdomains", () => {
+  const policy = (value) => transportDifferences({ "strict-transport-security": value });
+  assert.deepEqual(policy("max-age=31536000; includeSubDomains"), []);
+  assert.deepEqual(policy("max-age=63072000; includeSubDomains; preload"), []);
+  assert.deepEqual(transportDifferences({}), ["Strict-Transport-Security is missing"]);
+  for (const weak of ["max-age=31536000", "max-age=0; includeSubDomains", "includeSubDomains", "max-age=31535999; includeSubDomains"]) {
+    assert.equal(policy(weak).length, 1, weak);
+  }
 });

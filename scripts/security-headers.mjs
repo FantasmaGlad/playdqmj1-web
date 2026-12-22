@@ -12,6 +12,8 @@ const CONTENT_SECURITY_POLICY = {
 };
 
 const POLICY_HEADER = "Content-Security-Policy";
+const TRANSPORT_HEADER = "Strict-Transport-Security";
+const MIN_TRANSPORT_SECONDS = 31_536_000;
 
 const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -43,6 +45,14 @@ function policyDifferences(received) {
     if (!Object.hasOwn(CONTENT_SECURITY_POLICY, name)) found.push(`${POLICY_HEADER}: "${name}" is not expected`);
   }
   return found;
+}
+
+export function transportDifferences(headers) {
+  const received = headers[TRANSPORT_HEADER.toLowerCase()];
+  if (received === undefined) return [`${TRANSPORT_HEADER} is missing`];
+  const seconds = Number(/(?:^|;)\s*max-age=(\d+)/.exec(received)?.[1] ?? 0);
+  if (seconds >= MIN_TRANSPORT_SECONDS && /;\s*includeSubDomains\b/.test(received)) return [];
+  return [`${TRANSPORT_HEADER} is "${received}", expected one year at least with includeSubDomains`];
 }
 
 export function headerDifferences(received) {
