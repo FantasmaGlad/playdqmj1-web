@@ -106,10 +106,7 @@ jobs:
           path: dist
       - run: pnpm install --frozen-lockfile
       - name: Install a headless display, a software GPU and a silent sound server
-        run: |
-          set -eu
-          apt-get update -qq
-          apt-get install -y -qq --no-install-recommends mesa-vulkan-drivers pulseaudio weston
+        run: tests/browser/install.sh
       - run: tests/browser/headless.sh pnpm run test:browser --project="$BROWSER"
         env:
           BROWSER: ${{ matrix.browser }}
