@@ -1,10 +1,10 @@
 const NOTICE_MS = 6_000;
 
-export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio";
+export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio" | "display";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
 const BLOCKING: readonly ErrorSource[] = [...RELOAD_NEEDED, "stored_rom"];
-const BESIDE_PROGRESS: readonly ErrorSource[] = ["storage", "audio"];
+const BESIDE_PROGRESS: readonly ErrorSource[] = ["storage", "audio", "display"];
 
 export interface StatusDom {
   readonly panel: HTMLElement;

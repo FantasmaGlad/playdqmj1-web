@@ -55,7 +55,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => void this.setSetting("display_mode", "adaptive"),
-      report: (message) => this.status.say(message),
+      failed: (message) => this.status.fail("display", message),
     });
     this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
       failed: (message) => this.status.fail("audio", message),
@@ -119,7 +119,7 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private applySetting(setting: SettingId, value: string): boolean {
-    if (setting === "display_mode" && value === DUAL && !this.openDual()) return false;
+    if (setting === "display_mode" && !this.openDisplay(value)) return false;
     const applied =
       setting === "display_mode" ? this.session.set_display_mode(value)
       : setting === "quality_preset" ? this.session.set_quality(value)
@@ -157,7 +157,7 @@ export class Shell implements KeyTarget, BridgeHost {
       return;
     }
     if (event.setting === "display_mode") {
-      if (event.value === DUAL && !this.openDual()) this.session.set_display_mode(this.displayMode);
+      if (!this.openDisplay(event.value)) this.session.set_display_mode(this.displayMode);
       this.displayChanged();
     }
     this.parts.settings.write(this.settings());
@@ -170,9 +170,11 @@ export class Shell implements KeyTarget, BridgeHost {
     }
   }
 
-  private openDual(): boolean {
+  private openDisplay(mode: string): boolean {
+    this.status.resolve("display");
+    if (mode !== DUAL) return true;
     if (this.backend === DUAL_BACKEND) return this.dual.open();
-    this.status.say(`Dual Window needs WebGPU, the display uses ${this.backend ?? "no GPU"}`);
+    this.status.fail("display", `Dual Window needs WebGPU, the display uses ${this.backend ?? "no GPU"}`);
     return false;
   }
 

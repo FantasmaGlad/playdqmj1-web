@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { DualWindow } from "../build/js/shell/dual-window.js";
-import { FakePopup } from "./fakes/dom.mjs";
+import { FakePopup, FakeResizeObserver } from "./fakes/dom.mjs";
 import { cached, mountShell } from "./fakes/shell.mjs";
 
 async function dual() {
@@ -79,22 +79,45 @@ test("a bottom screen the engine refuses closes the popup and names its cause", 
   mounted.view.frame(16);
   assert.equal(popup.closed, true);
   assert.equal(mounted.shell.settings().display_mode, "adaptive");
-  assert.equal(mounted.dom.status.textContent, "Dual Window surface failed: no surface");
+  assert.equal(mounted.dom.error.textContent, "Dual Window surface failed: no surface");
+  mounted.shell.setSetting("display_mode", "classic_ds");
+  assert.equal(mounted.dom.error.textContent, "");
 });
 
 test("a bottom screen that cannot be attached is closed before its owner hears of it", () => {
   const popup = new FakePopup();
   const surface = { attach_secondary_canvas: () => { throw new Error("no surface"); }, detach_secondary_canvas: () => {} };
   const heard = [];
+  const watched = FakeResizeObserver.active.size;
   const dual = new DualWindow(surface, { open: () => popup.window }, {
     attached: () => heard.push("attached"),
     closed: () => heard.push(`closed ${popup.closed}`),
-    report: (message) => heard.push(message),
+    failed: (message) => heard.push(message),
   });
   assert.equal(dual.open(), true);
   dual.frame();
   dual.frame();
-  assert.deepEqual(heard, ["Dual Window surface failed: no surface", "closed true"]);
+  assert.deepEqual(heard, ["closed true", "Dual Window surface failed: no surface"]);
+  assert.equal(FakeResizeObserver.active.size, watched);
+});
+
+test("a bottom screen that leaves is no longer measured", async () => {
+  const { view, popup } = await dual();
+  const watched = FakeResizeObserver.active.size;
+  popup.closed = true;
+  view.frame(32);
+  assert.equal(FakeResizeObserver.active.size, watched - 1);
+});
+
+test("a bottom screen blocked at a visit is explained once the game starts", async () => {
+  const { view, dom, shell, start } = mountShell(cached, { display_mode: "dual_window" });
+  await start();
+  assert.match(dom.error.textContent, /pop-ups/);
+  assert.match(dom.status.textContent, /^Indexing/);
+  view.frame(16);
+  assert.deepEqual([dom.panel.hidden, dom.notice.hidden], [true, false]);
+  assert.match(dom.notice.textContent, /pop-ups/);
+  assert.equal(shell.settings().display_mode, "adaptive");
 });
 
 test("choosing Dual Window again brings its popup to the front", async () => {
@@ -123,7 +146,7 @@ test("a blocked popup refuses the setting and keeps the current mode", async () 
   shell.setSetting("display_mode", "split_screen");
   assert.equal(shell.setSetting("display_mode", "dual_window"), false);
   assert.equal(shell.settings().display_mode, "split_screen");
-  assert.match(dom.status.textContent, /pop-ups/);
+  assert.match(dom.error.textContent, /pop-ups/);
   session.key_down = () => {
     session.set_display_mode("dual_window");
     return JSON.stringify({ event: "setting_changed", setting: "display_mode", value: "dual_window" });

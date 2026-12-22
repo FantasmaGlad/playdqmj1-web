@@ -1,4 +1,4 @@
-import { expect, test } from "./support/fixtures.mjs";
+import { expect, recordName, test } from "./support/fixtures.mjs";
 
 const UNTOUCHED_CANVAS_WIDTH = 300;
 
@@ -116,7 +116,18 @@ test("a blocked popup refuses Dual Window and keeps the mode", async ({ game, pa
   expect(await game.setSetting("display_mode", "split_screen")).toBe(true);
   expect(await game.setSetting("display_mode", "dual_window")).toBe(false);
   expect(await displayMode(game)).toBe("split_screen");
-  await expect(game.status).toContainText("pop-ups");
+  await expect(game.error).toHaveText("Dual Window needs pop-ups to be allowed for this site");
+});
+
+test("a bottom screen blocked at a visit is explained over the game", async ({ game, page, rom }) => {
+  await game.storeBeforeVisit({ [recordName(rom)]: rom });
+  await page.evaluate(() => localStorage.setItem("playdqmj1.settings.v0", JSON.stringify({ display_mode: "dual_window" })));
+  await page.addInitScript(() => { window.open = () => null; });
+  await game.open();
+  await expect(game.panel).toBeHidden();
+  await expect(game.notice).toBeVisible();
+  await expect(game.notice).toHaveText("Dual Window needs pop-ups to be allowed for this site");
+  expect(await displayMode(game)).toBe("adaptive");
 });
 
 test("Dual Window is refused on a WebGL display and the engine keeps running", async ({ game, page, rom }) => {

@@ -13,8 +13,15 @@ export class FakeElement extends EventTarget {
 }
 
 export class FakeResizeObserver {
-  observe() {}
-  disconnect() {}
+  static active = new Set();
+
+  observe() {
+    FakeResizeObserver.active.add(this);
+  }
+
+  disconnect() {
+    FakeResizeObserver.active.delete(this);
+  }
 }
 
 export function statusDom() {

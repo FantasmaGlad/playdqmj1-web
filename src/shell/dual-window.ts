@@ -10,7 +10,7 @@ export interface SecondarySurface {
 export interface DualWindowEvents {
   attached(view: Window): void;
   closed(): void;
-  report(message: string): void;
+  failed(message: string): void;
 }
 
 const POPUP_NAME = "playdqmj1-bottom-screen";
@@ -44,7 +44,7 @@ export class DualWindow {
     }
     const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;
     if (!popup) {
-      this.events.report("Dual Window needs pop-ups to be allowed for this site");
+      this.events.failed("Dual Window needs pop-ups to be allowed for this site");
       return false;
     }
     this.popup = popup;
@@ -94,9 +94,9 @@ export class DualWindow {
   }
 
   private fail(message: string): void {
-    this.events.report(message);
     this.close();
     this.events.closed();
+    this.events.failed(message);
   }
 
   private release(): void {
