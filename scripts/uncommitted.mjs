@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-const INPUTS = ["apex/", "public/", "src/"];
+const INPUTS = ["public/", "src/"];
 const IGNORED = "!! ";
 
 export function uncommittedFiles(repository) {

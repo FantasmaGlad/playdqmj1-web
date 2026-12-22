@@ -2,7 +2,7 @@
 
 | File | Content |
 | :--- | :--- |
-| `playdqmj1-web-@VERSION@.tar.zst` | Both domains, their security headers, licenses, `version.json` and the checksum of every file |
+| `playdqmj1-web-@VERSION@.tar.zst` | The site, its security headers, licenses, `version.json` and the checksum of every file |
 | `*.cdx.json` | CycloneDX bill of materials |
 | `*.sigstore.json` | Provenance attestation of the archive and of the bill of materials |
 | `SHA256SUMS`, `SHA256SUMS.asc` | Checksums and their signature by the release key |

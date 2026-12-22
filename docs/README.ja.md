@@ -27,7 +27,7 @@
 
 ## インストール
 
-各[リリース](https://github.com/FantasmaGlad/playdqmj1-web/releases)には、2 つのドメイン用のアーカイブが 1 つあります。署名、チェックサム、来歴を確認するコマンドは、リリースノートにあります。[playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) で準備したサーバー機では、`playdqmj1-install web` を実行してください。
+各[リリース](https://github.com/FantasmaGlad/playdqmj1-web/releases)には、サイト全体が 1 つのアーカイブとして含まれています。署名、チェックサム、来歴を確認するコマンドは、リリースノートにあります。[playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) で準備したサーバー機では、`playdqmj1-install web` を実行してください。
 
 ソースからビルドするには、pnpm と Rust のほか、`package.json` で固定された Node.js のバージョンと [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) のコミットを使います。
 

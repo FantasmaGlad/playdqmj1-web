@@ -27,7 +27,7 @@
 
 ## Install
 
-Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds one archive with both domains. Its notes give the commands that check the signature, the checksum and the provenance. On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
+Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds the site in one archive. Its notes give the commands that check the signature, the checksum and the provenance. On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
 
 From source, with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
 

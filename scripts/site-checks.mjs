@@ -7,8 +7,6 @@ import { probe } from "./http-probe.mjs";
 import { headerDifferences, transportDifferences } from "./security-headers.mjs";
 
 const TYPES = {
-  "": /^application\/octet-stream$/,
-  ".asc": /^application\/pgp-keys\b/,
   ".css": /^text\/css\b/,
   ".html": /^text\/html\b/,
   ".js": /^(application|text)\/javascript\b/,
@@ -18,7 +16,6 @@ const TYPES = {
   ".webmanifest": /^application\/manifest\+json\b/,
   ".xml": /^(application|text)\/xml\b/,
 };
-const KEY_DIRECTORY = "/.well-known/openpgpkey/";
 const SECURITY_CONTACT = ".well-known/security.txt";
 const ABSENT_ASSET = "/assets/absent-00000000.js";
 const EDGE_NOT_CACHED = new Set([undefined, "BYPASS", "DYNAMIC", "MISS"]);
@@ -37,7 +34,6 @@ function servedFiles(root) {
       body: readFileSync(file),
       cache: cacheControl(path),
       encoding: existsSync(`${file}.br`) ? "br" : undefined,
-      readers: path.startsWith(KEY_DIRECTORY) ? "*" : undefined,
     };
   });
 }
@@ -49,7 +45,7 @@ function differences({ status, headers, encoding, body }, expected) {
   };
   compare("status", status, expected.status ?? 200);
   compare("Cache-Control", headers["cache-control"], expected.cache);
-  compare("Access-Control-Allow-Origin", headers["access-control-allow-origin"], expected.readers);
+  compare("Access-Control-Allow-Origin", headers["access-control-allow-origin"], undefined);
   compare("Set-Cookie", headers["set-cookie"]?.join(", "), undefined);
   if (expected.type && !expected.type.test(headers["content-type"] ?? "")) found.push(`Content-Type is ${headers["content-type"]}`);
   if (expected.encoding) compare("Content-Encoding", encoding, expected.encoding);

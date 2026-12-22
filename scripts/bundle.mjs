@@ -66,7 +66,3 @@ export async function bundle(modules, out) {
     worklet: scripts["playdqmj1_worklet_bg.wasm"],
   };
 }
-
-export async function bundleStyle(entry, out) {
-  return outputsByEntry(await build({ ...options(out), entryPoints: [entry] }), out)[entry];
-}

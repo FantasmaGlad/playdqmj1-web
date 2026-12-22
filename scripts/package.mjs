@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { tarball } from "./archive.mjs";
 import { filesUnder } from "./file-tree.mjs";
 import { billOfMaterials } from "./sbom.mjs";
-import { APEX_OUT, buildSite, HEADERS_OUT, SITE_OUT } from "./site.mjs";
+import { buildSite, HEADERS_OUT, SITE_OUT } from "./site.mjs";
 import { uncommittedFiles } from "./uncommitted.mjs";
 
 const STAGE = "build/package";
@@ -42,7 +42,6 @@ function stage(origin, engine) {
   rmSync(STAGE, { recursive: true, force: true });
   mkdirSync(STAGE, { recursive: true });
   cpSync(SITE_OUT, join(STAGE, "site"), { recursive: true });
-  cpSync(APEX_OUT, join(STAGE, "apex"), { recursive: true });
   copyFileSync(HEADERS_OUT, join(STAGE, "headers.conf"));
   stageLicenses(engine);
   writeFileSync(join(STAGE, "version.json"), `${JSON.stringify(origin, null, 2)}\n`, "utf8");

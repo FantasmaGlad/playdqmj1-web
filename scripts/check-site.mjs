@@ -5,11 +5,11 @@ import { checkSite } from "./site-checks.mjs";
 
 const [url, root, ...rest] = process.argv.slice(2);
 if (!/^https?:\/\/[^/]+\/?$/.test(url ?? "") || !root || rest.length > 0) {
-  console.error("usage: node scripts/check-site.mjs <origin> <directory of the package: site or apex>");
+  console.error("usage: node scripts/check-site.mjs <origin> <site directory of the package>");
   process.exit(2);
 }
 if (!existsSync(join(root, "version.json"))) {
-  console.error(`${root} holds no version.json, it is not a directory of the package`);
+  console.error(`${root} holds no version.json, it is not the site directory of the package`);
   process.exit(2);
 }
 
