@@ -29,3 +29,11 @@ test("a held key is one gesture, repeated for the engine only where it navigates
   assert.deepEqual(send("keydown", "Digit1").calls, ["gesture"]);
   assert.deepEqual(send("pointerdown").calls, ["gesture"]);
 });
+
+test("F3 is released once when the page loses the focus", () => {
+  const { send } = keyboard();
+  send("keydown", "F3");
+  assert.deepEqual(send("blur").calls, ["up F3"]);
+  assert.deepEqual(send("blur").calls, []);
+  assert.equal(send("keydown", "KeyC").prevented, false);
+});
