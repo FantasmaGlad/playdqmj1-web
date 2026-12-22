@@ -11,6 +11,7 @@ import { bindRomInputs } from "./rom-inputs.js";
 import { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import { romStatus } from "./rom-status.js";
+import { SettingsStore } from "./settings-store.js";
 import { Shell } from "./shell.js";
 import { type StatusDom, StatusView } from "./status-view.js";
 
@@ -54,7 +55,8 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
     await init({ module_or_path: view.fetch(wasmUrl) });
     const canvas = element(view.document, "screen", HTMLCanvasElement);
     const session = new PlayDqmj1Session(0);
-    const shell = new Shell({ session, canvas, status, loader, validator, audio: audioAssets(view) }, view);
+    const settings = new SettingsStore(() => view.localStorage, validator, (message) => view.console.warn(message));
+    const shell = new Shell({ session, canvas, status, loader, validator, settings, audio: audioAssets(view) }, view);
     await shell.start();
     installBridge(view, shell);
   } catch (error) {

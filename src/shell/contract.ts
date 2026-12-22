@@ -9,6 +9,7 @@ export interface Settings {
 }
 
 export type SettingId = keyof Settings;
+export const SETTING_IDS: readonly SettingId[] = ["quality_preset", "vsync_mode", "display_mode"];
 
 export interface RomSummary {
   region: "eur" | "usa" | "jpn";
