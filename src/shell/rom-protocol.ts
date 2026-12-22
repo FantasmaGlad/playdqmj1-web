@@ -68,3 +68,8 @@ export function describe(error: unknown): string {
   if (error instanceof Error) return error.name === "Error" ? error.message : `${error.name}: ${error.message}`;
   return String(error);
 }
+
+export function errorDetail(event: Event, fallback: string): string {
+  const message: unknown = Reflect.get(event, "message");
+  return typeof message === "string" && message ? message : fallback;
+}

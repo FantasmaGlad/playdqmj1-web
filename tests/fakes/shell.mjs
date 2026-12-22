@@ -19,7 +19,7 @@ export function mountShell(answer) {
   const status = new StatusView(dom, view);
   const validator = { parse: (_definition, json) => JSON.parse(json) };
   const loader = new RomLoader(new RomClient(() => new FakePort(answer)), validator, view.navigator.storage, romStatus(status, () => {}));
-  const shell = new Shell({ session, canvas: new FakeElement(), status, loader, validator, worklet: null, workletUrl: "" }, view);
+  const shell = new Shell({ session, canvas: new FakeElement(), status, loader, validator, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
   const start = async () => {
     const restored = loader.restore();
     await shell.start();

@@ -1,4 +1,4 @@
-import { describe, type RomReply, type RomRequest, type RomStage } from "./rom-protocol.js";
+import { describe, errorDetail, type RomReply, type RomRequest, type RomStage } from "./rom-protocol.js";
 
 export interface LoadedRom {
   readonly bytes: Uint8Array;
@@ -34,11 +34,6 @@ export interface RomPort {
   addEventListener(type: "message", listener: (event: MessageEvent<RomReply>) => void): void;
   addEventListener(type: "error" | "messageerror", listener: (event: Event) => void): void;
   terminate(): void;
-}
-
-function errorDetail(event: Event): string {
-  const message: unknown = Reflect.get(event, "message");
-  return typeof message === "string" && message ? message : "worker error";
 }
 
 function unexpected(reply: RomReply): RomError {
@@ -124,7 +119,7 @@ export class RomClient {
       const port = this.spawn();
       this.port = port;
       port.addEventListener("message", (event: MessageEvent<RomReply>) => this.settle(event.data));
-      port.addEventListener("error", (event) => this.fail(port, errorDetail(event)));
+      port.addEventListener("error", (event) => this.fail(port, errorDetail(event, "worker error")));
       port.addEventListener("messageerror", () => this.fail(port, "unreadable worker message"));
     } catch (error) {
       this.fail(null, describe(error));

@@ -1,6 +1,6 @@
 import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
-import { AudioOutput } from "./audio.js";
+import { type AudioAssets, AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
 import type { ContractValidator, DebugSnapshot, DisplayModeId, GpuSummary, SettingId, Settings, UiEvent } from "./contract.js";
 import { DualWindow } from "./dual-window.js";
@@ -20,8 +20,7 @@ export interface ShellParts {
   readonly status: StatusView;
   readonly loader: RomLoader;
   readonly validator: ContractValidator;
-  readonly worklet: WebAssembly.Module;
-  readonly workletUrl: string;
+  readonly audio: AudioAssets;
 }
 
 export class Shell implements KeyTarget, BridgeHost {
@@ -47,7 +46,10 @@ export class Shell implements KeyTarget, BridgeHost {
       closed: () => this.dualClosed(),
       report: (message) => this.status.say(message),
     });
-    this.audio = new AudioOutput(parts.worklet, parts.workletUrl, this.session, () => parts.loader.bytes, (message) => this.status.say(message));
+    this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
+      report: (message) => this.status.say(message),
+      log: (message) => view.console.warn(message),
+    });
     this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.status.fail("engine", `Engine stopped: ${describe(error)}`));
   }

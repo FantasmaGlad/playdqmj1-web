@@ -3,6 +3,7 @@ import init, { PlayDqmj1Session } from "playdqmj1-wasm";
 import wasmUrl from "playdqmj1-wasm-binary";
 import workletWasmUrl from "playdqmj1-worklet-binary";
 
+import type { AudioAssets } from "./audio.js";
 import { installBridge } from "./bridge.js";
 import { ContractValidator } from "./contract.js";
 import { RomClient } from "./rom-client.js";
@@ -29,6 +30,19 @@ function statusDom(doc: Document): StatusDom {
   };
 }
 
+function audioAssets(view: Window & typeof globalThis): AudioAssets {
+  const cacheScript = async (): Promise<void> => {
+    const response = await view.fetch(AUDIO_WORKLET_URL);
+    if (!response.ok) throw new Error(`audio script answered HTTP ${response.status}`);
+    await response.arrayBuffer();
+  };
+  const compile = (): Promise<WebAssembly.Module> => view.WebAssembly.compileStreaming(view.fetch(workletWasmUrl));
+  return {
+    scriptUrl: AUDIO_WORKLET_URL,
+    fetchModule: async () => (await Promise.all([compile(), cacheScript()]))[0],
+  };
+}
+
 async function boot(view: Window & typeof globalThis): Promise<void> {
   const status = new StatusView(statusDom(view.document), view);
   try {
@@ -37,13 +51,10 @@ async function boot(view: Window & typeof globalThis): Promise<void> {
     const loader = new RomLoader(roms, validator, view.navigator.storage, romStatus(status, (message) => view.console.info(message)));
     void loader.restore();
     bindRomInputs(view, element(view.document, "rom-input", HTMLInputElement), (file) => void loader.open(file));
-    const [, worklet] = await Promise.all([
-      init({ module_or_path: view.fetch(wasmUrl) }),
-      view.WebAssembly.compileStreaming(view.fetch(workletWasmUrl)),
-    ]);
+    await init({ module_or_path: view.fetch(wasmUrl) });
     const canvas = element(view.document, "screen", HTMLCanvasElement);
     const session = new PlayDqmj1Session(0);
-    const shell = new Shell({ session, canvas, status, loader, validator, worklet, workletUrl: AUDIO_WORKLET_URL }, view);
+    const shell = new Shell({ session, canvas, status, loader, validator, audio: audioAssets(view) }, view);
     await shell.start();
     installBridge(view, shell);
   } catch (error) {
