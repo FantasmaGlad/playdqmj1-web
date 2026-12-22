@@ -34,6 +34,8 @@ function options(out) {
 }
 
 function outputsByEntry(result, out) {
+  const packaged = Object.keys(result.metafile.inputs).find((input) => input.includes("node_modules/"));
+  if (packaged) throw new Error(`${packaged} is bundled without its license in the package`);
   const found = {};
   for (const [path, output] of Object.entries(result.metafile.outputs)) {
     const url = `/${relative(out, path)}`;

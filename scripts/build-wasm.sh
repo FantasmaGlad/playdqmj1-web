@@ -61,5 +61,6 @@ for module in playdqmj1_wasm playdqmj1_worklet; do
     --enable-reference-types --enable-multivalue "$out/${module}_bg.wasm" -o "$out/${module}_bg.wasm"
 done
 cp "$client/schema/contract-v0.schema.json" "$out/"
+node "$scripts/engine-licenses.mjs" "$client" "$out/licenses"
 git -C "$client" rev-parse HEAD > "$out/client-revision"
 "$scripts/check-local-paths.sh" "$out"/*.*
