@@ -126,6 +126,8 @@ jobs:
           shellcheck .github/scripts/*.sh scripts/*.sh tests/browser/*.sh
           "$tmp/actionlint"
           "$tmp/zizmor" --persona auditor --offline .github
+      - name: Test the copy to Codeberg
+        run: .github/scripts/mirror-test.sh
       - name: Test the release scripts
         run: |
           set -euo pipefail
