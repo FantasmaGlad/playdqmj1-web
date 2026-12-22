@@ -118,6 +118,28 @@ test("a ROM chosen while the engine loads is opened", async ({ game, rom, site }
   await expect(game.panel).toBeHidden();
 });
 
+test("a ROM chosen when the engine cannot start is answered", async ({ game, rom, site }) => {
+  site.gone.push(/playdqmj1_wasm_bg.*\.wasm$/);
+  await game.open();
+  await expect(game.error).toContainText("Engine failed to start");
+  await game.choose(rom);
+  await expect(game.error).toContainText("The ROM was not opened because the engine is not running.");
+  await expect(game.status).toHaveText("");
+  await expect(game.reload).toBeVisible();
+});
+
+test("a ROM chosen while an engine that cannot start loads is answered", async ({ game, rom, site }) => {
+  site.gone.push(/playdqmj1_wasm_bg.*\.wasm$/);
+  const release = site.hold(/playdqmj1_wasm_bg.*\.wasm$/);
+  await game.open();
+  await game.choose(rom);
+  await expect(game.status).toHaveText("Reading ROM");
+  release();
+  await expect(game.error).toContainText("Engine failed to start");
+  await expect(game.error).toContainText("The ROM was not opened because the engine is not running.");
+  await expect(game.status).toHaveText("");
+});
+
 test("the page works again after its ROM worker fails", async ({ game, rom, site }) => {
   site.gone.push(/rom-worker/);
   await game.open();

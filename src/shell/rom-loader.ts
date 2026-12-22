@@ -25,11 +25,14 @@ interface RomSource {
   accepted(engine: RomEngine, rom: LoadedRom): void;
 }
 
+const NOT_RUNNING = "The ROM was not opened because the engine is not running. Reload the page, then open it again.";
+
 export class RomLoader {
   private turn = 0;
   private mounted: Uint8Array | null = null;
-  private readonly engine: Promise<RomEngine>;
-  private resolveEngine: (engine: RomEngine) => void = () => {};
+  private lost = false;
+  private readonly engine: Promise<RomEngine | null>;
+  private resolveEngine: (engine: RomEngine | null) => void = () => {};
 
   constructor(
     private readonly roms: RomClient,
@@ -42,6 +45,11 @@ export class RomLoader {
 
   attach(engine: RomEngine): void {
     this.resolveEngine(engine);
+  }
+
+  engineLost(): void {
+    this.lost = true;
+    this.resolveEngine(null);
   }
 
   get bytes(): Uint8Array | null {
@@ -61,6 +69,10 @@ export class RomLoader {
   }
 
   async open(file: Blob): Promise<boolean> {
+    if (this.lost) {
+      this.events.failed(NOT_RUNNING, false);
+      return false;
+    }
     this.roms.restart();
     this.events.progress("Reading ROM");
     return this.load({
@@ -86,6 +98,10 @@ export class RomLoader {
     }
     const engine = await this.engine;
     if (turn !== this.turn) return false;
+    if (!engine || this.lost) {
+      if (!source.stored) this.events.failed(NOT_RUNNING, false);
+      return false;
+    }
     if (!rom) {
       this.events.prompt();
       return false;

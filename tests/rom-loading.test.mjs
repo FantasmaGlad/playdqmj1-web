@@ -201,6 +201,37 @@ test("a ROM read before the engine is ready is mounted once it is", async () => 
   assert.deepEqual(engine.loaded, [[5]]);
 });
 
+test("a ROM chosen before an engine that never starts is answered, and the stored one stays silent", async () => {
+  const said = [];
+  const port = romPort({ cached: [4] });
+  const loader = new RomLoader(new RomClient(() => port), validator, storage, events(said));
+  const stored = loader.restore();
+  await nextTurn();
+  loader.engineLost();
+  assert.equal(await stored, false);
+  assert.deepEqual(said, []);
+  const waiting = new RomLoader(new RomClient(() => romPort()), validator, storage, events(said));
+  const chosen = waiting.open(new Blob(["rom"]));
+  await nextTurn();
+  waiting.engineLost();
+  assert.equal(await chosen, false);
+  assert.match(said.at(-1), /^selected: The ROM was not opened because the engine is not running\. Reload the page/);
+});
+
+test("an engine that stopped refuses a file without reading it", async () => {
+  const said = [];
+  const port = romPort();
+  const engine = fakeEngine();
+  const loader = attached(new RomClient(() => port), engine, said);
+  assert.equal(await loader.open(new Blob(["rom"])), true);
+  await nextTurn();
+  const requests = port.sent.length;
+  loader.engineLost();
+  assert.equal(await loader.open(new Blob(["rom"])), false);
+  assert.match(said.at(-1), /^selected: .*the engine is not running/);
+  assert.deepEqual([port.sent.length, engine.loaded.length], [requests, 1]);
+});
+
 test("a file already chosen when the listeners are bound is opened", () => {
   const view = new EventTarget();
   const input = Object.assign(new EventTarget(), { files: ["early.nds"], value: "early.nds" });

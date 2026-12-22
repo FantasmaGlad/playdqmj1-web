@@ -62,7 +62,7 @@ export class Shell implements KeyTarget, BridgeHost {
       log: (message) => view.console.warn(message),
     });
     this.displayMode = this.settings().display_mode;
-    this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.status.fail("engine", `Engine stopped: ${describe(error)}`));
+    this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
   }
 
   get version(): string {
@@ -140,6 +140,11 @@ export class Shell implements KeyTarget, BridgeHost {
     this.session.tick_frame(dt, this.lastCpuMs);
     this.lastCpuMs = performance.now() - start;
     this.status.play(this.backend !== null && this.session.is_rom_ready());
+  }
+
+  private stopped(error: unknown): void {
+    this.parts.loader.engineLost();
+    this.status.fail("engine", `Engine stopped: ${describe(error)}`);
   }
 
   private handle(event: UiEvent): void {

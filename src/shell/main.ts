@@ -12,7 +12,7 @@ import { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import { romStatus } from "./rom-status.js";
 import { SettingsStore } from "./settings-store.js";
-import { Shell } from "./shell.js";
+import { Shell, type ShellParts } from "./shell.js";
 import { type StatusDom, StatusView } from "./status-view.js";
 
 function element<T extends HTMLElement>(doc: Document, id: string, kind: new () => T): T {
@@ -44,22 +44,37 @@ function audioAssets(view: Window & typeof globalThis): AudioAssets {
   };
 }
 
+function openRoms(view: Window & typeof globalThis, status: StatusView, validator: ContractValidator): RomLoader {
+  const events = romStatus(status, (message) => view.console.info(message));
+  const loader = new RomLoader(RomClient.ofWorker(ROM_WORKER_URL), validator, view.navigator.storage, events);
+  void loader.restore();
+  bindRomInputs(view, element(view.document, "rom-input", HTMLInputElement), (file) => void loader.open(file));
+  return loader;
+}
+
+async function startEngine(
+  view: Window & typeof globalThis,
+  parts: Pick<ShellParts, "status" | "validator" | "loader">,
+): Promise<void> {
+  await init({ module_or_path: view.fetch(wasmUrl) });
+  const canvas = element(view.document, "screen", HTMLCanvasElement);
+  const session = new PlayDqmj1Session(0);
+  const settings = new SettingsStore(() => view.localStorage, parts.validator, (message) => view.console.warn(message));
+  const shell = new Shell({ ...parts, session, canvas, settings, audio: audioAssets(view) }, view);
+  await shell.start();
+  installBridge(view, shell);
+}
+
 async function boot(view: Window & typeof globalThis): Promise<void> {
   const status = new StatusView(statusDom(view.document), view);
   status.say("Loading engine");
   try {
     const validator = new ContractValidator(schema);
-    const roms = RomClient.ofWorker(ROM_WORKER_URL);
-    const loader = new RomLoader(roms, validator, view.navigator.storage, romStatus(status, (message) => view.console.info(message)));
-    void loader.restore();
-    bindRomInputs(view, element(view.document, "rom-input", HTMLInputElement), (file) => void loader.open(file));
-    await init({ module_or_path: view.fetch(wasmUrl) });
-    const canvas = element(view.document, "screen", HTMLCanvasElement);
-    const session = new PlayDqmj1Session(0);
-    const settings = new SettingsStore(() => view.localStorage, validator, (message) => view.console.warn(message));
-    const shell = new Shell({ session, canvas, status, loader, validator, settings, audio: audioAssets(view) }, view);
-    await shell.start();
-    installBridge(view, shell);
+    const loader = openRoms(view, status, validator);
+    await startEngine(view, { status, validator, loader }).catch((error: unknown) => {
+      loader.engineLost();
+      throw error;
+    });
   } catch (error) {
     status.fail("engine", `Engine failed to start: ${describe(error)}`);
   }

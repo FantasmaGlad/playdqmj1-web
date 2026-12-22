@@ -86,7 +86,7 @@ test("a notice keeps its whole time when it replaces another", () => {
 });
 
 test("an engine stop is permanent and offers a reload", async () => {
-  const { view, session, dom, start } = mountShell(cached);
+  const { view, session, dom, shell, start } = mountShell(cached);
   await start();
   view.frame(16);
   session.tick_frame = () => { throw new Error("unreachable"); };
@@ -95,6 +95,9 @@ test("an engine stop is permanent and offers a reload", async () => {
   assert.equal(dom.panel.hidden, false);
   assert.equal(dom.error.textContent, "Engine stopped: unreachable");
   assert.equal(dom.reload.hidden, false);
+  assert.equal(await shell.loadRom(new Blob([])), false);
+  assert.match(dom.error.textContent, /^Engine stopped: unreachable\nThe ROM was not opened/);
+  assert.equal(dom.status.textContent, "");
   dom.reload.click();
   assert.equal(view.reloads, 1);
 });

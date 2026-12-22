@@ -23,6 +23,7 @@ export class GamePage {
     this.status = page.locator("#status");
     this.error = page.locator("#error");
     this.notice = page.locator("#notice");
+    this.reload = page.getByRole("button", { name: "Reload" });
   }
 
   async open() {
