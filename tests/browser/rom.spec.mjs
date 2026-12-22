@@ -1,6 +1,7 @@
-import { digest, expect, recordName, test } from "./support/fixtures.mjs";
+import { digest, expect, GamePage, recordName, test } from "./support/fixtures.mjs";
 
 const PROMPT = "Open a Dragon Quest Monsters: Joker ROM to start";
+const UNRECORDED = "dqmj1-rom.nds";
 
 test("the first visit prompts for a ROM, displays it and keeps it", async ({ game, rom }) => {
   await game.open();
@@ -23,6 +24,28 @@ test("the stored ROM opens again after a reload and in a second tab", async ({ g
     await expect(page.locator("#panel")).toBeHidden();
     await expect.poll(() => page.evaluate(() => window.playdqmj1?.snapshot().rom_sha256_prefix)).toBe(digest(rom).slice(0, 8));
   }
+});
+
+test("a copy stored without a record opens in two tabs and gets its record", async ({ game, rom, context, site }) => {
+  await game.storeBeforeVisit({ [UNRECORDED]: rom });
+  const second = new GamePage(await context.newPage(), site);
+  await Promise.all([game.open(), second.open()]);
+  for (const tab of [game, second]) {
+    await expect(tab.panel).toBeHidden();
+    await expect(tab.error).toHaveText("");
+  }
+  await game.kept(rom);
+});
+
+test("a copy without a record that the engine refuses is removed with its cause", async ({ game, rom }) => {
+  const refused = Buffer.from(rom);
+  refused[0] ^= 0xff;
+  await game.storeBeforeVisit({ [UNRECORDED]: refused });
+  await game.open();
+  await expect(game.error).toContainText("The engine refused the stored ROM, which was removed.");
+  await expect(game.error).toContainText("rom rejected");
+  await expect(game.status).toHaveText(PROMPT);
+  expect(await game.storedFiles()).toEqual([]);
 });
 
 test("a refused ROM names its cause and leaves the stored one", async ({ game, rom }) => {

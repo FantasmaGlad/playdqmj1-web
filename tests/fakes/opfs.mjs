@@ -7,6 +7,7 @@ export class FakeOpfs {
   locked = new Set();
   quota = 1 << 30;
   stopWritesAt = Infinity;
+  beforeRead = async () => {};
   clock = 0;
   kind = "directory";
 
@@ -43,19 +44,28 @@ export class FakeOpfs {
     if (!this.files.delete(name)) throw missing(name);
   }
 
+  file(name) {
+    const stored = this.files.get(name);
+    if (!stored) throw missing(name);
+    const blob = new Blob([stored.bytes]);
+    const arrayBuffer = async () => {
+      await this.beforeRead();
+      if (this.files.get(name) !== stored) throw missing(name);
+      return Blob.prototype.arrayBuffer.call(blob);
+    };
+    return Object.assign(blob, { lastModified: stored.lastModified, arrayBuffer });
+  }
+
   handle(name) {
     return {
       kind: "file",
-      getFile: async () => {
-        const { bytes, lastModified } = this.files.get(name);
-        return Object.assign(new Blob([bytes]), { lastModified });
-      },
+      getFile: async () => this.file(name),
       createSyncAccessHandle: async () => this.access(name),
       move: async (parent, target) => {
         if (this.locked.has(name)) throw new DOMException("locked", "NoModificationAllowedError");
-        const { bytes } = this.files.get(name);
+        const moved = this.files.get(name);
         this.files.delete(name);
-        parent.put(target, bytes);
+        parent.files.set(target, moved);
       },
     };
   }

@@ -1,30 +1,10 @@
-import {
-  checkRomSize,
-  describe,
-  hex,
-  parseRecordName,
-  recordName,
-  ROM_SLICE_BYTES,
-  RomFault,
-} from "./rom-protocol.js";
+import { isStorageError, type MovableFileHandle, type SyncFileHandle, tolerate } from "./opfs.js";
+import { digest, readBlob } from "./rom-bytes.js";
+import { isCopyName, parseRecordName, recordName, ROM_SLICE_BYTES, RomFault, UNRECORDED_COPY } from "./rom-protocol.js";
+import { recordCopy } from "./unrecorded-copy.js";
 
-const PREFIX = "dqmj1-rom";
-const PART_FILE = `${PREFIX}.part`;
+const PART_FILE = "dqmj1-rom.part";
 const MIB = 1 << 20;
-
-interface MovableFileHandle extends FileSystemFileHandle {
-  move(parent: FileSystemDirectoryHandle, name: string): Promise<void>;
-}
-
-interface SyncAccessHandle {
-  write(buffer: Uint8Array, options: { at: number }): number;
-  flush(): void;
-  close(): void;
-}
-
-interface SyncFileHandle {
-  createSyncAccessHandle(): Promise<SyncAccessHandle>;
-}
 
 interface StoredFile {
   readonly name: string;
@@ -36,37 +16,35 @@ export interface CachedRom {
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
 
-export async function readBlob(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
-  checkRomSize(blob.size);
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.length !== blob.size) throw new RomFault("read", `read ${bytes.length} of ${blob.size} bytes`);
-  return bytes;
-}
-
-export async function digest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  try {
-    return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-  } catch (error) {
-    throw new RomFault("digest", describe(error));
-  }
-}
-
 async function remove(root: FileSystemDirectoryHandle, name: string): Promise<void> {
-  try {
-    await root.removeEntry(name);
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
-  }
+  await tolerate(root.removeEntry(name), "NotFoundError");
 }
 
 async function storedFiles(root: FileSystemDirectoryHandle): Promise<StoredFile[]> {
   const found: StoredFile[] = [];
   for await (const [name, handle] of root.entries()) {
-    if (handle.kind === "file" && name.startsWith(PREFIX) && name !== PART_FILE) {
-      found.push({ name, file: await (handle as FileSystemFileHandle).getFile() });
-    }
+    if (handle.kind !== "file" || !isCopyName(name)) continue;
+    const file = await tolerate((handle as FileSystemFileHandle).getFile(), "NotFoundError");
+    if (file) found.push({ name, file });
   }
   return found.sort((a, b) => b.file.lastModified - a.file.lastModified);
+}
+
+function defect({ name, file }: StoredFile): string | null {
+  const record = parseRecordName(name);
+  if (record) return file.size === record.size ? null : `${file.size} of ${record.size} bytes`;
+  return file.size > 0 ? null : "no content";
+}
+
+async function newestCopy(root: FileSystemDirectoryHandle): Promise<CachedRom | null> {
+  const [stored] = await storedFiles(root);
+  if (!stored) return null;
+  const cause = defect(stored);
+  if (cause !== null) {
+    await remove(root, stored.name);
+    throw new RomFault("integrity", `the stored copy has ${cause} and was removed`);
+  }
+  return { name: stored.name, bytes: await readBlob(stored.file) };
 }
 
 async function writePart(root: FileSystemDirectoryHandle, bytes: Uint8Array): Promise<MovableFileHandle> {
@@ -89,20 +67,17 @@ export class RomCache {
 
   async open(): Promise<CachedRom | null> {
     const root = await this.storage.getDirectory();
-    const [stored] = await storedFiles(root);
-    if (!stored) return null;
-    const { name, file } = stored;
-    const record = parseRecordName(name);
-    if (record?.size !== file.size) {
-      await remove(root, name);
-      const cause = record ? `${file.size} of ${record.size} bytes` : "no size and digest record";
-      throw new RomFault("integrity", `the stored copy has ${cause} and was removed`);
+    try {
+      return await newestCopy(root);
+    } catch (error) {
+      if (!isStorageError(error, "NotFoundError")) throw error;
+      return newestCopy(root);
     }
-    return { name, bytes: await readBlob(file) };
   }
 
   async verify(name: string): Promise<string> {
     const root = await this.storage.getDirectory();
+    if (name === UNRECORDED_COPY) return recordCopy(root);
     const file = await (await root.getFileHandle(name)).getFile();
     const sha256 = await digest(await readBlob(file));
     if (sha256 !== parseRecordName(name)?.sha256) {

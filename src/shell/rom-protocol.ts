@@ -15,6 +15,7 @@ export type RomReply =
   | { readonly id: number; readonly kind: "empty" | "discarded" }
   | { readonly id: number; readonly kind: "error"; readonly stage: RomStage; readonly detail: string };
 
+export const UNRECORDED_COPY = "dqmj1-rom.nds";
 const RECORD_NAME = /^dqmj1-rom-(\d{1,9})-([0-9a-f]{64})\.nds$/;
 
 export interface RomRecord {
@@ -31,6 +32,10 @@ export function parseRecordName(name: string): RomRecord | null {
   return size === undefined || sha256 === undefined ? null : { size: Number(size), sha256 };
 }
 
+export function isCopyName(name: unknown): name is string {
+  return typeof name === "string" && (name === UNRECORDED_COPY || parseRecordName(name) !== null);
+}
+
 export function requestId(value: unknown): number | null {
   if (typeof value !== "object" || value === null) return null;
   const { id } = value as { id?: unknown };
@@ -41,7 +46,7 @@ export function isRomRequest(value: unknown): value is RomRequest {
   if (requestId(value) === null) return false;
   const { kind, file, name } = value as { kind?: unknown; file?: unknown; name?: unknown };
   if (kind === "open_file" || kind === "keep") return file instanceof Blob;
-  if (kind === "verify" || kind === "discard") return typeof name === "string" && parseRecordName(name) !== null;
+  if (kind === "verify" || kind === "discard") return isCopyName(name);
   return kind === "open_cached";
 }
 

@@ -1,4 +1,5 @@
-import { digest, readBlob, RomCache } from "./rom-cache.js";
+import { digest, readBlob } from "./rom-bytes.js";
+import { RomCache } from "./rom-cache.js";
 import { describe, isRomRequest, requestId, RomFault, type RomReply, type RomRequest } from "./rom-protocol.js";
 
 interface WorkerScope {

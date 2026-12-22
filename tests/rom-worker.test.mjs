@@ -8,8 +8,10 @@ import { loadWorker } from "./fakes/worker.mjs";
 
 const opfs = new FakeOpfs();
 const ask = await loadWorker(opfs);
+const askElsewhere = await loadWorker(opfs, "second");
 const good = new Uint8Array(20 << 20).fill(1);
 const other = new Uint8Array(100).fill(9);
+const UNRECORDED = "dqmj1-rom.nds";
 
 function nameOf(bytes) {
   return recordName({ size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
@@ -20,6 +22,7 @@ function reset(...stored) {
   opfs.locked.clear();
   opfs.quota = 1 << 30;
   opfs.stopWritesAt = Infinity;
+  opfs.beforeRead = async () => {};
   for (const bytes of stored) opfs.put(nameOf(bytes), bytes);
 }
 
@@ -63,19 +66,58 @@ test("close requests to keep files store them in order", async () => {
   assert.deepEqual(opfs.names(), [nameOf(other)]);
 });
 
-test("a truncated, unrecorded or altered copy is removed with its cause", async () => {
+test("a truncated, empty or altered copy is removed with its cause", async () => {
   reset();
   opfs.put(nameOf(good), good.slice(0, 16 << 20));
   const truncated = await ask({ id: 1, kind: "open_cached" });
   assert.deepEqual([truncated.stage, truncated.detail], ["integrity", "the stored copy has 16777216 of 20971520 bytes and was removed"]);
-  opfs.put("dqmj1-rom.nds", good);
-  assert.match((await ask({ id: 2, kind: "open_cached" })).detail, /no size and digest record and was removed/);
+  opfs.put(UNRECORDED, new Uint8Array(0));
+  assert.match((await ask({ id: 2, kind: "open_cached" })).detail, /no content and was removed/);
   opfs.put(nameOf(good), good.with(5, 2));
   assert.equal((await ask({ id: 3, kind: "open_cached" })).kind, "rom");
   const altered = await ask({ id: 4, kind: "verify", name: nameOf(good) });
   assert.deepEqual([altered.kind, altered.stage], ["error", "integrity"]);
   assert.deepEqual(opfs.names(), []);
   assert.equal((await ask({ id: 5, kind: "open_cached" })).kind, "empty");
+});
+
+test("a copy stored without a record keeps its name until it is verified, then carries its size and digest", async () => {
+  reset();
+  opfs.put(UNRECORDED, other);
+  const opened = await ask({ kind: "open_cached" });
+  assert.deepEqual([opened.name, new Uint8Array(opened.bytes)], [UNRECORDED, other]);
+  assert.deepEqual(opfs.names(), [UNRECORDED]);
+  const { sha256 } = await ask({ kind: "verify", name: UNRECORDED });
+  assert.equal(recordName({ size: other.length, sha256 }), nameOf(other));
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+});
+
+test("a refused copy without a record is discarded, and keeping another ROM replaces it", async () => {
+  reset();
+  opfs.put(UNRECORDED, good);
+  assert.equal((await ask({ kind: "discard", name: UNRECORDED })).kind, "discarded");
+  assert.deepEqual(opfs.names(), []);
+  opfs.put(UNRECORDED, good);
+  await ask({ kind: "keep", file: new Blob([other]) });
+  assert.deepEqual(opfs.names(), [nameOf(other)]);
+});
+
+test("the most recent copy opens, whatever its name", async () => {
+  reset(good, other);
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
+  opfs.put(UNRECORDED, good);
+  assert.equal((await ask({ kind: "open_cached" })).name, UNRECORDED);
+});
+
+test("a copy that another tab records while this one reads it opens under its new name", async () => {
+  reset();
+  opfs.put(UNRECORDED, other);
+  opfs.beforeRead = async () => {
+    opfs.beforeRead = async () => {};
+    await askElsewhere({ kind: "verify", name: UNRECORDED });
+  };
+  assert.equal((await ask({ kind: "open_cached" })).name, nameOf(other));
 });
 
 test("reading the stored copy takes no exclusive lock", async () => {

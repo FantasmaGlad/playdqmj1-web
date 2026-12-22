@@ -148,6 +148,7 @@ test("the ROM worker accepts only well-formed requests", () => {
   const name = recordName({ size: 4, sha256: "ab".repeat(32) });
   for (const kind of ["verify", "discard"]) {
     assert.equal(isRomRequest({ id: 4, kind, name }), true);
+    assert.equal(isRomRequest({ id: 4, kind, name: "dqmj1-rom.nds" }), true);
     for (const bad of [undefined, "../dqmj1-rom", "dqmj1-rom.part", `${name}.bak`]) assert.equal(isRomRequest({ id: 4, kind, name: bad }), false);
   }
   for (const value of [null, 7, {}, { id: 0, kind: "open_cached" }, { id: 1.5, kind: "open_cached" }, { id: 1, kind: "keep" },
