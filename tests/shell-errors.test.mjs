@@ -115,6 +115,25 @@ test("an engine stop is permanent and offers a reload", async () => {
   assert.equal(view.reloads, 1);
 });
 
+test("a ROM that stopped the engine is explained at the next visit and offered again", async () => {
+  const first = mountShell(cached);
+  await first.start();
+  first.session.tick_frame = () => { throw new Error("unreachable"); };
+  first.view.frame(16);
+  assert.equal(first.dom.retry.hidden, true);
+  const { view, session, dom, loader, start } = mountShell(cached, null, first.storage);
+  await start();
+  view.frame(16);
+  assert.equal(session.generation, 0);
+  assert.equal(dom.panel.hidden, false);
+  assert.match(dom.error.textContent, /^The engine stopped while it ran the stored ROM/);
+  assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+  assert.deepEqual([dom.retry.hidden, dom.reload.hidden], [false, true]);
+  assert.equal(await loader.retry(), true);
+  view.frame(32);
+  assert.deepEqual([dom.panel.hidden, dom.retry.hidden, dom.error.textContent], [true, true, ""]);
+});
+
 test("a refused file leaves the running game in place and a valid one clears the error", async () => {
   let bytes = [0];
   const { view, dom, shell, start } = mountShell((request) => (request.kind === "open_file"

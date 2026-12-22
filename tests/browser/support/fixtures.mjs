@@ -24,6 +24,7 @@ export class GamePage {
     this.error = page.locator("#error");
     this.notice = page.locator("#notice");
     this.reload = page.getByRole("button", { name: "Reload" });
+    this.retry = page.getByRole("button", { name: "Try the stored ROM again" });
   }
 
   async open() {
@@ -62,6 +63,25 @@ export class GamePage {
         await file.close();
       }, [name, bytes.toString("base64")]);
     }
+  }
+
+  async breakEngine() {
+    await this.page.addInitScript(() => {
+      const instantiate = WebAssembly.instantiateStreaming;
+      WebAssembly.instantiateStreaming = async (...sources) => {
+        const { instance, module } = await instantiate.apply(WebAssembly, sources);
+        const { playdqmj1session_tick_frame: tick, playdqmj1session_is_rom_ready: isReady } = instance.exports;
+        const stopping = (session, ...times) => {
+          if (isReady(session) && sessionStorage.getItem("engine") !== "repaired") throw new WebAssembly.RuntimeError("unreachable");
+          return tick(session, ...times);
+        };
+        return { instance: { exports: { ...instance.exports, playdqmj1session_tick_frame: stopping } }, module };
+      };
+    });
+  }
+
+  async repairEngine() {
+    await this.page.evaluate(() => sessionStorage.setItem("engine", "repaired"));
   }
 
   storedFiles() {

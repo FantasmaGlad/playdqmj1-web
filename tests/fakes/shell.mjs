@@ -1,10 +1,12 @@
 import { ContractValidator } from "../../build/js/shell/contract.js";
 import { RomClient } from "../../build/js/shell/rom-client.js";
 import { RomLoader } from "../../build/js/shell/rom-loader.js";
+import { recordName } from "../../build/js/shell/rom-protocol.js";
 import { romStatus } from "../../build/js/shell/rom-status.js";
 import { SETTINGS_KEY, SettingsStore } from "../../build/js/shell/settings-store.js";
 import { Shell } from "../../build/js/shell/shell.js";
 import { StatusView } from "../../build/js/shell/status-view.js";
+import { StoppedCopy } from "../../build/js/shell/stopped-copy.js";
 import { FakeElement, FakeWindow, statusDom } from "./dom.mjs";
 import { FakePort } from "./port.mjs";
 import { FakeSession } from "./session.mjs";
@@ -26,43 +28,52 @@ const schema = {
 };
 
 export class FakeStorage {
-  constructor(document) {
-    this.value = document === null ? null : typeof document === "string" ? document : JSON.stringify(document);
+  items = new Map();
+
+  constructor(document = null) {
+    if (document !== null) this.setItem(SETTINGS_KEY, typeof document === "string" ? document : JSON.stringify(document));
   }
 
   getItem(key) {
-    return key === SETTINGS_KEY ? this.value : null;
+    return this.items.get(key) ?? null;
   }
 
   setItem(key, value) {
-    if (key === SETTINGS_KEY) this.value = value;
+    this.items.set(key, value);
+  }
+
+  removeItem(key) {
+    this.items.delete(key);
   }
 
   get document() {
-    return this.value === null ? null : JSON.parse(this.value);
+    return JSON.parse(this.getItem(SETTINGS_KEY));
   }
 }
 
+const sha256 = "ab".repeat(32);
+const copy = { bytes: new Uint8Array([1]), name: recordName({ size: 1, sha256 }) };
+
 export const empty = ({ id }) => ({ id, kind: "empty" });
 export const cached = ({ id, kind }) => (kind === "open_cached"
-  ? { id, kind: "rom", bytes: new Uint8Array([1]).buffer, name: "copy" }
-  : { id, kind: "digest", sha256: "ab", storageError: null });
+  ? { id, kind: "rom", bytes: copy.bytes.slice().buffer, name: copy.name }
+  : { id, kind: "digest", sha256, storageError: null });
 
-export function mountShell(answer, stored = null) {
+export function mountShell(answer, stored = null, storage = new FakeStorage(stored)) {
   const view = new FakeWindow();
   const session = new FakeSession();
   const dom = statusDom();
   const status = new StatusView(dom, view);
   const log = [];
   const validator = new ContractValidator(schema);
-  const storage = new FakeStorage(stored);
   const settings = new SettingsStore(() => storage, validator, (message) => log.push(message));
-  const loader = new RomLoader(new RomClient(() => new FakePort(answer)), validator, view.navigator.storage, romStatus(status, () => {}));
+  const stoppedCopy = new StoppedCopy(() => storage, (message) => log.push(message));
+  const loader = new RomLoader(new RomClient(() => new FakePort(answer)), validator, view.navigator.storage, stoppedCopy, romStatus(status, () => {}));
   const shell = new Shell({ session, canvas: new FakeElement(), status, loader, validator, settings, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
   const start = async () => {
     const restored = loader.restore();
     await shell.start();
     await restored;
   };
-  return { view, session, dom, shell, start, storage, log };
+  return { view, session, dom, shell, loader, start, storage, log };
 }

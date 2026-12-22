@@ -14,6 +14,7 @@ import { romStatus } from "./rom-status.js";
 import { SettingsStore } from "./settings-store.js";
 import { Shell, type ShellParts } from "./shell.js";
 import { type StatusDom, StatusView } from "./status-view.js";
+import { StoppedCopy } from "./stopped-copy.js";
 
 function element<T extends HTMLElement>(doc: Document, id: string, kind: new () => T): T {
   const found = doc.getElementById(id);
@@ -27,6 +28,7 @@ function statusDom(doc: Document): StatusDom {
     status: element(doc, "status", HTMLElement),
     error: element(doc, "error", HTMLElement),
     reload: element(doc, "reload", HTMLButtonElement),
+    retry: element(doc, "retry", HTMLButtonElement),
     notice: element(doc, "notice", HTMLElement),
   };
 }
@@ -46,8 +48,13 @@ function audioAssets(view: Window & typeof globalThis): AudioAssets {
 
 function openRoms(view: Window & typeof globalThis, status: StatusView, validator: ContractValidator): RomLoader {
   const events = romStatus(status, (message) => view.console.info(message));
-  const loader = new RomLoader(RomClient.ofWorker(ROM_WORKER_URL), validator, view.navigator.storage, events);
+  const stoppedCopy = new StoppedCopy(() => view.localStorage, (message) => view.console.warn(message));
+  const loader = new RomLoader(RomClient.ofWorker(ROM_WORKER_URL), validator, view.navigator.storage, stoppedCopy, events);
   void loader.restore();
+  element(view.document, "retry", HTMLButtonElement).addEventListener("click", () => {
+    status.resolve("held_rom");
+    void loader.retry();
+  });
   bindRomInputs(view, element(view.document, "rom-input", HTMLInputElement), (file) => void loader.open(file));
   return loader;
 }

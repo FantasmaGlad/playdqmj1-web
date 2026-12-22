@@ -147,6 +147,64 @@ test("the stored ROM opens when a file chosen while the engine loads is refused"
   await game.kept(rom);
 });
 
+async function stopWith(game, rom) {
+  await game.breakEngine();
+  await game.open();
+  await game.choose(rom);
+  await expect(game.error).toHaveText("Engine stopped: RuntimeError: unreachable");
+  await game.kept(rom);
+  await game.reload.click();
+}
+
+async function heldBack(game) {
+  await expect(game.error).toContainText("The engine stopped while it ran the stored ROM, so that ROM was not opened again.");
+  await expect(game.status).toHaveText(PROMPT);
+  await expect(game.retry).toBeVisible();
+  await game.advances();
+  expect((await game.snapshot()).rom_files).toBe(0);
+}
+
+test("a stored ROM that stopped the engine opens again only when the player asks", async ({ game, rom }) => {
+  await stopWith(game, rom);
+  await heldBack(game);
+  await game.page.reload();
+  await heldBack(game);
+  await game.kept(rom);
+  await game.retry.click();
+  await expect(game.error).toHaveText("Engine stopped: RuntimeError: unreachable");
+  await game.reload.click();
+  await heldBack(game);
+  await game.repairEngine();
+  await game.retry.click();
+  await expect(game.panel).toBeHidden();
+  await game.page.reload();
+  await expect(game.panel).toBeHidden();
+  await expect(game.error).toHaveText("");
+});
+
+test("another ROM opens and replaces the one that stopped the engine", async ({ game, rom }) => {
+  await stopWith(game, rom);
+  await heldBack(game);
+  await game.repairEngine();
+  const other = syntheticRom({ fillerBytes: 2 << 20 });
+  await game.choose(other);
+  await expect(game.panel).toBeHidden();
+  await game.kept(other);
+  await game.page.reload();
+  await expect(game.panel).toBeHidden();
+  await expect(game.error).toHaveText("");
+});
+
+test("trying again a stored ROM that another tab removed asks for a file", async ({ game, rom }) => {
+  await stopWith(game, rom);
+  await heldBack(game);
+  await game.page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), recordName(rom));
+  await game.retry.click();
+  await expect(game.retry).toBeHidden();
+  await expect(game.error).toHaveText("");
+  await expect(game.status).toHaveText(PROMPT);
+});
+
 test("a ROM chosen when the engine cannot start is answered", async ({ game, rom, site }) => {
   site.gone.push(/playdqmj1_wasm_bg.*\.wasm$/);
   await game.open();

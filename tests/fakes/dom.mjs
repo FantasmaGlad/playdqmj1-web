@@ -19,7 +19,7 @@ export class FakeResizeObserver {
 
 export function statusDom() {
   const hidden = () => Object.assign(new FakeElement(), { hidden: true });
-  return { panel: new FakeElement(), status: new FakeElement(), error: hidden(), reload: hidden(), notice: hidden() };
+  return { panel: new FakeElement(), status: new FakeElement(), error: hidden(), reload: hidden(), retry: hidden(), notice: hidden() };
 }
 
 export class FakeWindow extends EventTarget {

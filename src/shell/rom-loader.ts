@@ -1,6 +1,7 @@
 import type { ContractValidator, RomSummary } from "./contract.js";
 import { type LoadedRom, type RomClient, type RomDigest, RomError } from "./rom-client.js";
-import { describe } from "./rom-protocol.js";
+import { describe, recordName } from "./rom-protocol.js";
+import type { StoppedCopy } from "./stopped-copy.js";
 
 export interface RomEngine {
   load_rom(rom: Uint8Array): string;
@@ -13,6 +14,7 @@ export interface RomEvents {
   prompt(): void;
   mounted(summary: RomSummary, stored: boolean): void;
   failed(message: string, stored: boolean): void;
+  heldBack(): void;
   notKept(message: string): void;
   log(message: string): void;
 }
@@ -33,6 +35,7 @@ const NOT_RUNNING = "The ROM was not opened because the engine is not running. R
 export class RomLoader {
   private turn = 0;
   private mounted: Uint8Array | null = null;
+  private copy: string | null = null;
   private lost = false;
   private readonly engine: Promise<RomEngine | null>;
   private resolveEngine: (engine: RomEngine | null) => void = () => {};
@@ -41,6 +44,7 @@ export class RomLoader {
     private readonly roms: RomClient,
     private readonly validator: ContractValidator,
     private readonly storage: Pick<StorageManager, "persist">,
+    private readonly stoppedCopy: StoppedCopy,
     private readonly events: RomEvents,
   ) {
     this.engine = new Promise((resolve) => { this.resolveEngine = resolve; });
@@ -52,6 +56,7 @@ export class RomLoader {
 
   engineLost(): void {
     this.lost = true;
+    if (this.copy !== null) this.stoppedCopy.set(this.copy);
     this.resolveEngine(null);
   }
 
@@ -65,11 +70,16 @@ export class RomLoader {
       unreadable: "The stored ROM could not be read. Open the ROM file again.",
       refused: "The engine refused the stored ROM, which was removed. Open another ROM file.",
       read: () => this.roms.openCached(),
-      accepted: (engine, { name }) => {
-        if (name !== null) void this.check(engine, name);
+      accepted: (engine, { name, bytes }) => {
+        if (name !== null) void this.check(engine, name, bytes);
       },
     });
     return outcome === "mounted";
+  }
+
+  async retry(): Promise<boolean> {
+    this.stoppedCopy.set(null);
+    return this.restore();
   }
 
   async open(file: Blob): Promise<boolean> {
@@ -84,7 +94,7 @@ export class RomLoader {
       unreadable: "The selected file could not be read.",
       refused: "The engine refused the selected file.",
       read: () => this.roms.openFile(file),
-      accepted: (engine) => void this.keep(engine, file),
+      accepted: (engine, { bytes }) => void this.keep(engine, file, bytes),
     });
     if (outcome === "failed" && !this.mounted && !this.lost) await this.restore();
     return outcome === "mounted";
@@ -114,10 +124,19 @@ export class RomLoader {
       this.events.prompt();
       return "failed";
     }
+    if (rom.name !== null && this.stoppedCopy.is(rom.name)) {
+      this.events.heldBack();
+      this.events.prompt();
+      return "failed";
+    }
     try {
-      this.mount(engine, rom.bytes, source.stored);
+      this.mount(engine, rom);
     } catch (error) {
-      if (typeof error !== "string") return fail("The engine failed while opening the ROM.", error);
+      if (typeof error !== "string") {
+        this.copy = rom.name;
+        this.engineLost();
+        return fail("The engine failed while opening the ROM.", error);
+      }
       if (rom.name !== null) await this.roms.discard(rom.name).catch((failure: unknown) => this.events.log(describe(failure)));
       return fail(source.refused, error);
     }
@@ -127,42 +146,51 @@ export class RomLoader {
 
   private fail(message: string, stored: boolean): void {
     this.events.failed(message, stored);
-    if (stored) this.events.prompt();
+    if (stored && !this.lost) this.events.prompt();
   }
 
-  private mount(engine: RomEngine, bytes: Uint8Array, stored: boolean): void {
+  private mount(engine: RomEngine, { bytes, name }: LoadedRom): void {
     const json = engine.load_rom(bytes);
     this.mounted = bytes;
+    this.copy = name;
     try {
-      this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json), stored);
+      this.events.mounted(this.validator.parse<RomSummary>("rom_summary", json), name !== null);
     } catch (error) {
       this.events.log(`ROM summary rejected: ${describe(error)}`);
     }
   }
 
-  private async check(engine: RomEngine, name: string): Promise<void> {
+  private async check(engine: RomEngine, name: string, bytes: Uint8Array): Promise<void> {
     const generation = engine.rom_generation();
     try {
-      this.show(engine, generation, await this.roms.verify(name));
+      const digest = await this.roms.verify(name);
+      this.recorded(bytes, digest);
+      this.show(engine, generation, digest);
     } catch (error) {
-      const damaged = error instanceof RomError && error.stage === "integrity" && generation === engine.rom_generation();
+      const damaged = error instanceof RomError && error.stage === "integrity" && bytes === this.mounted;
       if (damaged) this.fail(`The stored ROM is damaged. Open the ROM file again. ${describe(error)}`, true);
       else this.events.log(describe(error));
     }
   }
 
-  private async keep(engine: RomEngine, file: Blob): Promise<void> {
+  private async keep(engine: RomEngine, file: Blob, bytes: Uint8Array): Promise<void> {
     const generation = engine.rom_generation();
     try {
       const digest = await this.roms.keep(file);
       this.show(engine, generation, digest);
       if (digest.storageError !== null) throw new RomError("storage", digest.storageError);
+      this.recorded(bytes, digest);
     } catch (error) {
       this.events.notKept(`ROM not kept for the next visit. ${describe(error)}`);
       return;
     }
     const persisted = await this.storage.persist().catch(() => false);
     if (!persisted) this.events.log("The browser may evict the stored ROM when space runs out");
+  }
+
+  private recorded(bytes: Uint8Array, { sha256 }: RomDigest): void {
+    if (bytes === this.mounted) this.copy = recordName({ size: bytes.length, sha256 });
+    this.stoppedCopy.set(this.lost ? this.copy : null);
   }
 
   private show(engine: RomEngine, generation: number, { sha256 }: RomDigest): void {

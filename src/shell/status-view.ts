@@ -1,6 +1,6 @@
 const NOTICE_MS = 6_000;
 
-export type ErrorSource = "engine" | "gpu" | "stored_rom" | "rom" | "storage";
+export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage";
 
 const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
 const BLOCKING: readonly ErrorSource[] = [...RELOAD_NEEDED, "stored_rom"];
@@ -10,6 +10,7 @@ export interface StatusDom {
   readonly status: HTMLElement;
   readonly error: HTMLElement;
   readonly reload: HTMLButtonElement;
+  readonly retry: HTMLButtonElement;
   readonly notice: HTMLElement;
 }
 
@@ -60,6 +61,7 @@ export class StatusView {
     this.dom.error.textContent = errors;
     this.dom.error.hidden = !errors;
     this.dom.reload.hidden = !this.has(RELOAD_NEEDED);
+    this.dom.retry.hidden = !this.errors.has("held_rom");
     this.dom.panel.hidden = this.playing && !this.has(BLOCKING);
     if (shown && this.dom.panel.hidden && errors) this.notify(errors);
   }

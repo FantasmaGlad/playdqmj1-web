@@ -126,7 +126,7 @@ test("a missing GPU stays explained with a stored ROM and offers a reload", asyn
   await expect.poll(() => page.evaluate(() => window.playdqmj1?.snapshot().rom_indexed_files)).toBe(2);
   await expect(game.panel).toBeVisible();
   await expect(game.error).toContainText("GPU unavailable");
-  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await expect(game.reload).toBeVisible();
 });
 
 test("without JavaScript the page explains what it needs", async ({ browser, site }) => {
