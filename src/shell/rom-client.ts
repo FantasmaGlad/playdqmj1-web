@@ -94,11 +94,10 @@ export class RomClient {
     if (this.failure) throw this.failure;
     const id = this.nextId++;
     const reply = await new Promise<RomReply>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
       try {
         this.port?.postMessage({ id, ...body });
+        this.pending.set(id, { resolve, reject });
       } catch (error) {
-        this.pending.delete(id);
         reject(new RomError("worker", describe(error)));
       }
     });

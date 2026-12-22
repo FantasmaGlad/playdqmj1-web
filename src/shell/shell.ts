@@ -54,7 +54,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.sizer = new CanvasSizer(parts.canvas, view);
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
-      closed: () => this.dualClosed(),
+      closed: () => void this.setSetting("display_mode", "adaptive"),
       report: (message) => this.status.say(message),
     });
     this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
@@ -140,7 +140,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.audio.pump();
     this.session.tick_frame(dt, this.lastCpuMs);
     this.lastCpuMs = performance.now() - start;
-    this.status.play(this.backend !== null && this.session.is_rom_ready());
+    this.status.play(this.session.is_rom_ready());
   }
 
   private stopped(error: unknown): void {
@@ -179,10 +179,5 @@ export class Shell implements KeyTarget, BridgeHost {
   private displayChanged(): void {
     this.displayMode = this.settings().display_mode;
     if (this.displayMode !== DUAL) this.dual.close();
-  }
-
-  private dualClosed(): void {
-    if (this.settings().display_mode !== DUAL) return;
-    this.setSetting("display_mode", "adaptive");
   }
 }

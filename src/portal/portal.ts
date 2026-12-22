@@ -168,7 +168,6 @@ class Portal {
       this.shown = { league: target.league, cursors: [] };
       this.continuation = null;
     }
-    this.target = this.shown;
   }
 
   private explain(errors: unknown[]): void {
