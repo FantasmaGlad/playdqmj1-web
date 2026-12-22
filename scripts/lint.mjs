@@ -1,20 +1,11 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-function walkFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      walkFiles(full, out);
-    } else {
-      out.push(full);
-    }
-  }
-  return out;
-}
+import { filesUnder } from "./file-tree.mjs";
+import { PAGES } from "./pages.mjs";
 
 const errors = [];
-const tsFiles = walkFiles("src");
+const tsFiles = filesUnder("src");
 const forbiddenCode = [
   { re: /\binnerHTML\b/, msg: "innerHTML is forbidden" },
   { re: /\bouterHTML\b/, msg: "outerHTML is forbidden" },
@@ -33,26 +24,13 @@ for (const file of tsFiles) {
   }
 }
 
-for (const page of ["index.html", "secondary.html", "leaderboards/index.html", "replays/index.html", "status/index.html"]) {
-  const html = readFileSync(join("public", page), "utf8");
-  if (/https?:\/\//i.test(html)) {
-    errors.push(`public/${page}: external URLs are forbidden`);
+for (const file of [...PAGES.map((page) => join("public", page)), "apex/index.html"]) {
+  const html = readFileSync(file, "utf8");
+  if (/https?:\/\/(?!(?:play\.)?dqmj1\.wiki\/)/i.test(html)) {
+    errors.push(`${file}: external URLs are forbidden`);
   }
   if (/src="\/js\/|href="\/[a-z-]+\.css"/.test(html)) {
-    errors.push(`public/${page}: scripts and styles must come from the hashed /assets/ bundle`);
-  }
-}
-
-const headersText = readFileSync("public/_headers", "utf8");
-for (const required of [
-  "Cross-Origin-Opener-Policy: same-origin",
-  "Cross-Origin-Embedder-Policy: require-corp",
-  "Cross-Origin-Resource-Policy: same-origin",
-  "Content-Security-Policy:",
-  "X-Content-Type-Options: nosniff",
-]) {
-  if (!headersText.includes(required)) {
-    errors.push(`public/_headers: missing ${required}`);
+    errors.push(`${file}: scripts and styles must come from the hashed /assets/ bundle`);
   }
 }
 

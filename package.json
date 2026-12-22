@@ -5,16 +5,18 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "config": {
-    "client_revision": "169844b216b8848f2e33c201d456f52df82f9af7"
+    "client_revision": "169844b216b8848f2e33c201d456f52df82f9af7",
+    "node_version": "24.22.3"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
-    "test": "tsc && node --test tests/*.test.mjs",
-    "build": "node scripts/build.mjs"
+    "test": "node scripts/compile.mjs && node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

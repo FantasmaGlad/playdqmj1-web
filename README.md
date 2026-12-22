@@ -1,65 +1,54 @@
-# playdqmj1-web
+<p align="center">
+  <img src="docs/cover.png" width="240" alt="Cover art of Dragon Quest Monsters: Joker">
+</p>
 
-Static browser shell for [play.dqmj1.wiki](https://play.dqmj1.wiki). The game page runs the WebAssembly client, which draws the screens, the F3 overlay and the settings menu itself. Public pages open in separate tabs and run without a ROM or WebAssembly.
+<h1 align="center">playdqmj1-web</h1>
 
-## Game page
+<p align="center">
+  The game page and the public portal of PlayDQMJ1.
+</p>
 
-| Part | Behaviour |
-| :--- | :--- |
-| Surface | One canvas per window, sized in device pixels from `ResizeObserver`. The engine places the two DS screens as viewports. |
-| ROM | A module worker reads the selected file, hashes it with SHA-256 and caches it in the origin private file system in 8 MiB slices. The engine reads the ROM by range from a JavaScript buffer and indexes it incrementally. |
-| Audio | The synthesizer runs inside an `AudioWorklet` built from the `playdqmj1-worklet` module. The main thread forwards commands and reads reports four times per second. |
-| Dual Window | The DS bottom screen opens in a popup window on the same device. Closing the popup returns to the adaptive layout. |
-| Contract | Settings, snapshots and events cross the WebAssembly boundary as JSON validated against `contract-v0.schema.json` from the client. |
+<p align="center">
+  <a href="https://play.dqmj1.wiki"><b>Play</b></a> ·
+  <a href="https://play.dqmj1.wiki/leaderboards">Leaderboards</a> ·
+  <a href="https://play.dqmj1.wiki/replays">Replays</a> ·
+  <a href="https://play.dqmj1.wiki/status">Status</a> ·
+  <a href="docs/SECURITY.md">Security</a>
+</p>
 
-The page exposes a frozen `window.playdqmj1` with `api_version` 0, `version`, `isolated`, `loadRom(file)`, `keyDown(code)`, `keyUp(code)`, `settings()`, `setSetting(id, value)` and `snapshot()`. Setting and event identifiers are stable snake case strings.
+<p align="center">
+  <a href="https://github.com/FantasmaGlad/playdqmj1-web/actions/workflows/ci.yml"><img src="https://github.com/FantasmaGlad/playdqmj1-web/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
+</p>
 
-## Public pages
+## Install
 
-Serve `dist/` with directory indexes and the isolation headers in `public/_headers`. Route `/api/v1/` to the HTTP server on the same origin.
-
-| Path | Data |
-| :--- | :--- |
-| `/leaderboards` | Top 500 players per league in pages of 50. Refresh restarts the ranking from the first page. |
-| `/replays` | Replay catalog availability. Downloads require a matching resource in the catalog. |
-| `/status` | Service status and ranked totals. Refresh runs every 30 seconds while visible. |
-
-The portal reads at most 32 KiB of decoded JSON per request and validates the response before display. Rate limits pause requests according to `Retry-After`. Outdated snapshots retain their original UTC timestamp.
-
-## Build
-
-`package.json` pins the client commit in `config.client_revision`. Build the engine modules from a checkout of that commit, then the site:
+Build the site with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
 
 ```sh
 scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
-export PLAYDQMJ1_WASM_DIR=/tmp/engine
 pnpm install --frozen-lockfile
-pnpm run typecheck && pnpm run lint && pnpm test && pnpm run build
+PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 ```
 
-`scripts/build-wasm.sh` downloads wasm-bindgen 0.2.130 and binaryen 131 with checked SHA-256 digests. The build refuses modules from another client commit. esbuild writes content-hashed files to `dist/assets/`, served with `Cache-Control: public, max-age=31536000, immutable`. HTML pages and `version.json` are not hashed and must be revalidated. The 100 KiB Brotli budget covers every file except `.wasm` modules.
+The archive holds the pages, their security headers and `SHA256SUMS`. [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) serves the pages next to the PvP server.
 
-## Layout
+No game data is included: players open their own ROM, which stays on their device.
 
-| Directory | Role |
-| :--- | :--- |
-| `src/shell` | Game page: surface, ROM worker, audio worklet, Dual Window, keyboard and `window.playdqmj1` |
-| `src/styles` | Page styles bundled to `dist/assets/` |
-| `src/types` | Declarations for the engine modules and bundled assets |
-| `src/portal` | Public leaderboard, replay, and status views |
-| `public` | HTML pages, manifest and security headers |
-| `scripts` | Engine module build, site build and lint |
+## Security
+
+Report a vulnerability privately: [security policy](docs/SECURITY.md).
 
 ## Related
 
-| Repository | Role |
+| Repository | Content |
 | :--- | :--- |
-| [playdqmj1-core](https://github.com/FantasmaGlad/playdqmj1-core) | Core formats, save handling, deterministic battle simulation, and binary protocol |
-| [playdqmj1-reverse](https://github.com/FantasmaGlad/playdqmj1-reverse) | ROM extraction, inspection, and differential verification tools |
-| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | Native and WebAssembly renderer, DS audio synthesizer, and F3 diagnostics |
-| [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) | WebSocket PvP server, ranked results, and public HTTP API |
-| [playdqmj1-web](https://github.com/FantasmaGlad/playdqmj1-web) | Game page and public portal for play.dqmj1.wiki |
+| [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) | The game, for desktop and browser |
+| [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) | PvP server and public API |
+| [playdqmj1-core](https://github.com/FantasmaGlad/playdqmj1-core) | Formats, battles and protocol |
+| [playdqmj1-reverse](https://github.com/FantasmaGlad/playdqmj1-reverse) | ROM tools and verification |
+| [playdqmj1-security](https://github.com/FantasmaGlad/playdqmj1-security) | Vulnerability reports and release keys |
 
 ## License
 
-MIT: [LICENSE](LICENSE).
+MIT: [LICENSE](LICENSE). The cover art belongs to Square Enix and is not covered by this license.
