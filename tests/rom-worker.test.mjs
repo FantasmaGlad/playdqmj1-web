@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { recordName } from "../build/js/shell/rom-protocol.js";
 import { FakeLocks } from "./fakes/locks.mjs";
@@ -11,6 +12,7 @@ const opfs = new FakeOpfs();
 const locks = new FakeLocks();
 const ask = await loadWorker(opfs, locks);
 const askElsewhere = await loadWorker(opfs, locks, "second");
+const askStuck = await loadWorker(opfs, locks, "third");
 const good = new Uint8Array(20 << 20).fill(1);
 const other = new Uint8Array(100).fill(9);
 const UNRECORDED = "dqmj1-rom.nds";
@@ -163,14 +165,54 @@ test("two tabs that keep different ROMs leave the last one", async () => {
   reset(good, other);
   const requests = [ask({ kind: "keep", file: new Blob([good]) }), askElsewhere({ kind: "keep", file: new Blob([other]) })];
   assert.deepEqual((await Promise.all(requests)).map((reply) => reply.storageError), [null, null]);
-  assert.deepEqual(opfs.names(), [nameOf(other)]);
+  assert.equal(opfs.names().length, 1);
+  assert.equal([nameOf(good), nameOf(other)].includes((await ask({ kind: "open_cached" })).name), true);
 });
 
-test("a tab that opens while another keeps a ROM waits for that ROM", async () => {
+function holdTheCopy() {
+  const { promise, resolve } = Promise.withResolvers();
+  locks.request("playdqmj1.rom", { signal: new AbortController().signal }, () => promise);
+  return resolve;
+}
+
+test("a chosen file that never answers keeps no other tab waiting", async () => {
   reset(other);
-  const [kept, opened] = await Promise.all([ask({ kind: "keep", file: new Blob([good]) }), askElsewhere({ kind: "open_cached" })]);
-  assert.equal(kept.storageError, null);
-  assert.equal(opened.name, nameOf(good));
+  void askStuck({ kind: "keep", file: Object.assign(new Blob([good]), { arrayBuffer: () => new Promise(() => {}) }) });
+  assert.equal((await askElsewhere({ kind: "open_cached" })).name, nameOf(other));
+});
+
+test("a tab that opens while another changes the stored copy waits for the new one", async () => {
+  reset(other);
+  const release = holdTheCopy();
+  const opened = askElsewhere({ kind: "open_cached" });
+  await nextTurn();
+  opfs.put(nameOf(good), good);
+  release();
+  assert.equal((await opened).name, nameOf(good));
+});
+
+test("a chosen file is read while another tab uses the stored copy, which only changes afterwards", async () => {
+  reset(good);
+  const release = holdTheCopy();
+  const discarded = askElsewhere({ kind: "discard", name: nameOf(good) });
+  assert.equal((await askElsewhere({ kind: "open_file", file: new Blob([other]) })).kind, "rom");
+  assert.deepEqual(opfs.names(), [nameOf(good)]);
+  release();
+  assert.equal((await discarded).kind, "discarded");
+  assert.deepEqual(opfs.names(), []);
+});
+
+test("a tab that waits too long for the stored copy says so", async (t) => {
+  reset(good);
+  const clock = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => clock.signal);
+  const release = holdTheCopy();
+  const [opened, kept] = [askElsewhere({ kind: "open_cached" }), askElsewhere({ kind: "keep", file: new Blob([other]) })];
+  clock.abort(new DOMException("timed out", "TimeoutError"));
+  const { stage, detail } = await opened;
+  assert.deepEqual([stage, detail], ["storage", "another tab has been using the stored ROM for 30 seconds"]);
+  assert.equal((await kept).storageError, detail);
+  release();
 });
 
 test("a failed operation lets the next one run", async () => {

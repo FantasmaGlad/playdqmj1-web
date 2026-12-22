@@ -31,9 +31,10 @@ test("the stored ROM opens again after a reload and in a second tab", async ({ g
 test("two tabs that keep different ROMs leave the last one", async ({ game, rom, context, site }) => {
   site.prepend(/rom-worker.*\.js$/, `{
     const { move } = FileSystemFileHandle.prototype;
+    const released = new Promise((resolve) => { new BroadcastChannel("move").onmessage = resolve; });
     FileSystemFileHandle.prototype.move = async function (...target) {
       await move.apply(this, target);
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await released;
     };
   }`);
   const other = syntheticRom({ fillerBytes: 2 << 20 });
@@ -44,8 +45,11 @@ test("two tabs that keep different ROMs leave the last one", async ({ game, rom,
   await game.kept(rom);
   await second.choose(other);
   await expect(second.panel).toBeHidden();
-  await game.kept(other);
-  await game.page.waitForTimeout(3000);
+  const waiting = () => second.page.evaluate(async () => (await navigator.locks.query()).pending.length);
+  await expect.poll(waiting).toBe(1);
+  await second.kept(rom);
+  await game.page.evaluate(() => new BroadcastChannel("move").postMessage("done"));
+  await expect.poll(async () => (await second.page.evaluate(() => navigator.locks.query())).held.length + (await waiting())).toBe(0);
   await game.kept(other);
   await expect(second.error).toHaveText("");
 });
