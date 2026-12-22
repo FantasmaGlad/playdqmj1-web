@@ -1,5 +1,6 @@
 import { boardResults, replayResults, statsResults, statusResults } from "./render.js";
 import { getPage, PortalError } from "./request.js";
+import { Section, type SectionView } from "./section.js";
 import {
   type League,
   validateLeaderboardPayload,
@@ -9,6 +10,17 @@ import {
 } from "./validators.js";
 
 const POLL_MS = 30_000;
+const PAGE_ENTRIES = 50;
+const EXPIRED = 409;
+
+interface Target {
+  readonly league: League;
+  readonly cursors: readonly string[];
+}
+
+interface LoadedView extends SectionView {
+  readonly next?: string | null;
+}
 
 class Portal {
   private readonly page = document.body.dataset["page"];
@@ -18,41 +30,37 @@ class Portal {
   private readonly leagues = document.querySelectorAll<HTMLButtonElement>("[data-league]");
   private readonly next = document.querySelector<HTMLButtonElement>("#next");
   private readonly previous = document.querySelector<HTMLButtonElement>("#previous");
-  private league: League = "vanilla";
-  private cursors: string[] = [];
+  private readonly sections = this.page === "status" ? [new Section(), new Section()] : [new Section()];
+  private target: Target = { league: "vanilla", cursors: [] };
+  private shown: Target = this.target;
   private continuation: string | null = null;
   private active: AbortController | undefined;
   private timer: number | undefined;
   private retryAt = 0;
   private pending = true;
-  private rendered = "";
 
   start(): void {
-    this.refresh.addEventListener("click", () => this.restart(this.league));
+    this.refresh.addEventListener("click", () => this.restart(this.target.league));
     this.leagues.forEach((button) => button.addEventListener("click", () => {
       this.restart(button.dataset["league"] === "untested" ? "untested" : "vanilla");
     }));
     this.next?.addEventListener("click", () => {
-      if (this.continuation) {
-        this.cursors.push(this.continuation);
-        void this.load(true);
-      }
+      if (this.continuation) this.turnTo([...this.shown.cursors, this.continuation]);
     });
-    this.previous?.addEventListener("click", () => {
-      this.cursors.pop();
-      void this.load(true);
-    });
+    this.previous?.addEventListener("click", () => this.turnTo(this.shown.cursors.slice(0, -1)));
     document.addEventListener("visibilitychange", () => this.visibilityChanged());
     this.visibilityChanged();
   }
 
   private restart(league: League): void {
-    this.league = league;
     this.leagues.forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset["league"] === league));
     });
-    this.cursors = [];
-    void this.load(false);
+    void this.load({ league, cursors: [] }, false);
+  }
+
+  private turnTo(cursors: readonly string[]): void {
+    void this.load({ league: this.shown.league, cursors }, true);
   }
 
   private visibilityChanged(): void {
@@ -62,77 +70,63 @@ class Portal {
     } else if (this.retryAt) {
       this.scheduleRetry();
     } else if (this.pending || this.page === "status") {
-      void this.load(false);
+      void this.load(this.target, false);
     }
   }
 
-  private showPager(next: string | null): void {
-    this.continuation = next;
+  private updatePager(busy: boolean): void {
     if (!this.previous || !this.next) return;
-    const index = this.cursors.length;
-    document.getElementById("pager")!.hidden = !index && !next;
-    this.previous.disabled = !index;
-    this.next.disabled = !next;
+    const index = this.shown.cursors.length;
+    document.getElementById("pager")!.hidden = !index && !this.continuation;
+    this.previous.disabled = busy || !index;
+    this.next.disabled = busy || !this.continuation;
     document.getElementById("position")!.textContent = `Page ${index + 1}`;
   }
 
-  private show(data: unknown, nodes: () => HTMLElement[]): void {
-    const key = JSON.stringify(data);
-    if (key === this.rendered) return;
-    this.rendered = key;
-    this.results.replaceChildren(...nodes());
-  }
-
-  private discard(): void {
-    this.rendered = "";
-    this.results.replaceChildren();
-    const pager = document.getElementById("pager");
-    if (pager) pager.hidden = true;
-  }
-
-  private async fetchResults(signal: AbortSignal): Promise<void> {
-    const cursor = this.cursors.at(-1);
+  private requests(target: Target, signal: AbortSignal): Promise<LoadedView>[] {
     if (this.page === "status") {
-      const [status, stats] = await Promise.all([
-        getPage("/api/v1/status", validateServerStatus, signal),
-        getPage("/api/v1/stats", validateStats, signal),
-      ]);
-      signal.throwIfAborted();
-      this.show([status, stats], () => [...statusResults(status), ...statsResults(stats)]);
-    } else if (this.page === "leaderboards") {
-      const query = new URLSearchParams({ league: this.league });
-      if (cursor) query.set("cursor", cursor);
-      const board = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal);
-      signal.throwIfAborted();
-      if (board.league !== this.league || (board.items[0]?.rank ?? 1) !== this.cursors.length * 50 + 1) {
-        throw new PortalError("The results do not match the requested league or page.");
-      }
-      this.show(board, () => boardResults(board));
-      this.showPager(board.nextCursor);
-    } else if (this.page === "replays") {
-      const query = cursor ? `?cursor=${cursor}` : "";
-      const catalog = await getPage(`/api/v1/replays${query}`, validateReplaysPayload, signal);
-      signal.throwIfAborted();
-      this.show(catalog, () => replayResults(catalog));
-      this.showPager(catalog.nextCursor);
+      return [
+        getPage("/api/v1/status", validateServerStatus, signal).then((data) => ({ data, nodes: () => statusResults(data) })),
+        getPage("/api/v1/stats", validateStats, signal).then((data) => ({ data, nodes: () => statsResults(data) })),
+      ];
     }
+    return [this.page === "leaderboards" ? this.board(target, signal) : this.replays(target, signal)];
+  }
+
+  private async board({ league, cursors }: Target, signal: AbortSignal): Promise<LoadedView> {
+    const query = new URLSearchParams({ league });
+    const cursor = cursors.at(-1);
+    if (cursor) query.set("cursor", cursor);
+    const data = await getPage(`/api/v1/leaderboards?${query}`, validateLeaderboardPayload, signal);
+    if (data.league !== league || (data.items[0]?.rank ?? 1) !== cursors.length * PAGE_ENTRIES + 1) {
+      throw new PortalError("The results do not match the requested league or page.");
+    }
+    return { data, nodes: () => boardResults(data), next: data.nextCursor };
+  }
+
+  private async replays({ cursors }: Target, signal: AbortSignal): Promise<LoadedView> {
+    const cursor = cursors.at(-1);
+    const data = await getPage(`/api/v1/replays${cursor ? `?cursor=${cursor}` : ""}`, validateReplaysPayload, signal);
+    return { data, nodes: () => replayResults(data), next: data.nextCursor };
   }
 
   private scheduleRetry(): void {
     const remaining = this.retryAt - Date.now();
     this.refresh.disabled = remaining > 0;
     this.leagues.forEach((button) => { button.disabled = remaining > 0; });
+    this.updatePager(remaining > 0);
     if (remaining > 0) {
       this.timer = window.setTimeout(() => this.scheduleRetry(), Math.min(remaining, POLL_MS));
       return;
     }
     this.retryAt = 0;
-    if (this.page === "status") void this.load(false);
+    if (this.page === "status") void this.load(this.target, false);
     else this.message.textContent = "You can refresh the results now.";
   }
 
-  private async load(focus: boolean): Promise<void> {
+  private async load(target: Target, focus: boolean): Promise<void> {
     window.clearTimeout(this.timer);
+    this.target = target;
     if (document.hidden) return;
     if (Date.now() < this.retryAt) {
       this.scheduleRetry();
@@ -142,33 +136,54 @@ class Portal {
     this.active = new AbortController();
     const { signal } = this.active;
     this.pending = true;
+    this.updatePager(true);
     this.message.removeAttribute("data-error");
-    if (!this.rendered) this.message.textContent = "Loading results…";
+    if (this.sections.every((section) => section.isEmpty)) this.message.textContent = "Loading results…";
     this.results.setAttribute("aria-busy", "true");
-    try {
-      await this.fetchResults(signal);
-      if (signal.aborted) return;
-      this.message.textContent = "";
-      if (focus) this.results.focus();
-    } catch (error) {
-      if (signal.aborted) return;
-      this.discard();
-      this.message.setAttribute("data-error", "");
-      this.message.textContent = error instanceof PortalError ? error.message
-        : "The server could not be reached. Select Refresh to try again.";
-      if (error instanceof PortalError && error.waitMs) this.retryAt = Date.now() + error.waitMs;
-      if (focus) this.refresh.focus();
-    } finally {
-      if (!signal.aborted) this.complete();
+    const outcomes = await Promise.allSettled(this.requests(target, signal));
+    if (signal.aborted) return;
+    this.show(target, outcomes);
+    const errors = outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as unknown] : []));
+    this.explain(errors);
+    if (focus) (errors.length ? this.refresh : this.results).focus();
+    this.complete();
+  }
+
+  private show(target: Target, outcomes: PromiseSettledResult<LoadedView>[]): void {
+    const sameLeague = target.league === this.shown.league;
+    const changes = outcomes.map((outcome, index) => {
+      const section = this.sections[index]!;
+      if (outcome.status === "fulfilled") return section.accept(outcome.value);
+      return sameLeague ? section.markOutdated() : section.clear();
+    });
+    if (changes.includes(true)) this.results.replaceChildren(...this.sections.flatMap((section) => section.elements()));
+    const [first] = outcomes;
+    if (first?.status === "fulfilled") {
+      this.shown = target;
+      this.continuation = first.value.next ?? null;
+    } else if (!sameLeague || (first?.reason instanceof PortalError && first.reason.status === EXPIRED)) {
+      this.shown = { league: target.league, cursors: [] };
+      this.continuation = null;
     }
+    this.target = this.shown;
+  }
+
+  private explain(errors: unknown[]): void {
+    const messages = errors.map((error) => (error instanceof PortalError ? error.message
+      : "The server could not be reached. Select Refresh to try again."));
+    this.message.textContent = [...new Set(messages)].join(" ");
+    if (errors.length) this.message.setAttribute("data-error", "");
+    const waitMs = Math.max(0, ...errors.map((error) => (error instanceof PortalError ? error.waitMs : 0)));
+    if (waitMs) this.retryAt = Date.now() + waitMs;
   }
 
   private complete(): void {
     this.active = undefined;
     this.pending = false;
+    this.updatePager(false);
     this.results.setAttribute("aria-busy", "false");
     if (this.retryAt) this.scheduleRetry();
-    else if (this.page === "status") this.timer = window.setTimeout(() => void this.load(false), POLL_MS);
+    else if (this.page === "status") this.timer = window.setTimeout(() => void this.load(this.target, false), POLL_MS);
   }
 }
 

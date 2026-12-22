@@ -23,9 +23,10 @@ test("responses must be valid UTF-8 JSON within the decoded size limit", async (
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("{}", { headers }));
   assert.deepEqual(await load(), {});
   const [, options] = fetch.mock.calls[0].arguments;
-  assert.equal(options.mode, "same-origin");
-  assert.equal(options.redirect, "error");
+  assert.equal(options.mode, "cors");
+  assert.equal(options.credentials, "same-origin");
   for (const response of [
+    Object.defineProperty(new Response("{}", { headers }), "redirected", { value: true }),
     new Response("{}"),
     new Response("{", { headers }),
     new Response(new Uint8Array([34, 0xff, 34]), { headers }),
@@ -47,7 +48,10 @@ test("expired cursors, temporary outages and rate limits are actionable", async 
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 409 }));
   const load = () => getPage("/api/v1/leaderboards", () => null, signal);
   await assert.rejects(load(), { status: 409, message: /first page/ });
-  for (const [code, seconds, waitMs] of [[429, "4", 4000], [503, "15", 15000], [429, "?", 60000]]) {
+  for (const [code, seconds, waitMs] of [
+    [429, "4", 4000], [503, "15", 15000], [429, "?", 60000], [429, "-5", 60000],
+    [429, "9999999999", 60000], [503, "9".repeat(400), 60000], [429, new Date(Date.now() + 86_400_000).toUTCString(), 60000],
+  ]) {
     fetch.mock.mockImplementationOnce(async () => new Response("", {
       status: code, headers: { "Retry-After": seconds },
     }));
@@ -126,7 +130,22 @@ test("new league selection discards late results and rejects the wrong league", 
   untested.click();
   await nextTick();
   assert.match(message.textContent, /league/);
+  assert.match(results.children[0].textContent, /last successful request/);
+  assert.match(results.children[1].children[0].textContent, /Outdated/);
+});
+
+test("results of another league are never kept after a failure", async (t) => {
+  const { results, message, untested } = mount(t, "leaderboards");
+  const page = { league: "vanilla", updatedAt: "2026-01-01T00:00:00Z", stale: false, items: [], nextCursor: null };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json(page));
+  await import("../build/js/portal/portal.js?other-league");
+  await nextTick();
+  assert.equal(results.children.length, 2);
+  fetch.mock.mockImplementation(async () => { throw new TypeError("network"); });
+  untested.click();
+  await nextTick();
   assert.equal(results.children.length, 0);
+  assert.match(message.textContent, /could not be reached/);
 });
 
 test("status refresh pauses while hidden and honors a server cooldown across visibility changes", async (t) => {
@@ -261,4 +280,88 @@ test("a refresh keeps the rendered results until new data differs", async (t) =>
   await nextTick();
   assert.equal(results.children[0], shown);
   assert.equal(results.attributes["aria-busy"], "false");
+});
+
+function rankedPage(first, nextCursor) {
+  const items = Array.from({ length: 50 }, (_, i) => ({
+    rank: first + i, player: "Scout", playerId: (first + i).toString(16).padStart(32, "0"), rating: 1000,
+    wins: 1, losses: 0, draws: 0, winningTeam: [7, 42],
+  }));
+  return { league: "vanilla", updatedAt: "2026-01-01T00:00:00Z", stale: false, nextCursor, items };
+}
+
+test("two close clicks on Next open one page and a failure keeps the page and its pager", async (t) => {
+  const { results, message, next, position, pager } = mount(t, "leaderboards");
+  const pages = { "": rankedPage(1, "beef"), beef: rankedPage(51, "cafe"), cafe: rankedPage(101, null) };
+  const answer = async (url) => Response.json(pages[new URL(url, "http://localhost").searchParams.get("cursor") ?? ""]);
+  const fetch = t.mock.method(globalThis, "fetch", answer);
+  await import("../build/js/portal/portal.js?double");
+  await nextTick();
+  next.click();
+  assert.equal(next.disabled, true);
+  next.click();
+  await nextTick();
+  assert.equal(message.textContent, "");
+  assert.equal(position.textContent, "Page 2");
+  const shown = results.children[1];
+  fetch.mock.mockImplementationOnce(async () => { throw new TypeError("network"); });
+  next.click();
+  await nextTick();
+  assert.equal(position.textContent, "Page 2");
+  assert.equal(pager.hidden, false);
+  assert.equal(next.disabled, false);
+  assert.equal(results.children[2], shown);
+  next.click();
+  await nextTick();
+  assert.equal(position.textContent, "Page 3");
+  assert.equal(results.children.length, 2);
+  assert.equal(message.textContent, "");
+});
+
+test("status and totals fail and recover independently", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const { message, results } = mount(t, "status");
+  const updatedAt = "2026-01-01T00:00:00Z";
+  const totals = { rankedPlayers: 1, rankedMatches: 1 };
+  let players = 1;
+  let down = "";
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith(down)) throw new TypeError("network");
+    return Response.json(url.endsWith("status")
+      ? { status: "ok", playersOnline: players, activeMatches: 0, version: "0.1.0", updatedAt }
+      : { updatedAt, stale: false, vanilla: totals, untested: totals });
+  });
+  down = "stats";
+  await import("../build/js/portal/portal.js?independent");
+  await nextTick();
+  assert.equal(results.children.length, 2);
+  assert.match(message.textContent, /could not be reached/);
+  const online = () => results.children.find((node) => node.children.length === 4).children[1].children[1].textContent;
+  const poll = async () => { t.mock.timers.tick(30000); await nextTick(); };
+  down = "none";
+  await poll();
+  assert.equal(results.children.length, 5);
+  assert.equal(message.textContent, "");
+  down = "stats";
+  players = 9;
+  await poll();
+  assert.equal(results.children.length, 6);
+  assert.equal(online(), "9");
+  assert.match(results.children[2].textContent, /last successful request/);
+  down = "status";
+  await poll();
+  assert.equal(results.children.length, 6);
+  assert.equal(online(), "9");
+  assert.match(results.children[0].textContent, /last successful request/);
+});
+
+test("each page preloads its first API responses", () => {
+  const expected = {
+    leaderboards: ["/api/v1/leaderboards?league=vanilla"], replays: ["/api/v1/replays"], status: ["/api/v1/status", "/api/v1/stats"],
+  };
+  for (const [route, urls] of Object.entries(expected)) {
+    const html = readFileSync(`public/${route}/index.html`, "utf8");
+    const links = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="fetch" crossorigin \/>/g)].map((match) => match[1]);
+    assert.deepEqual(links, urls);
+  }
 });
