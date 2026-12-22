@@ -1,20 +1,11 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-function walkFiles(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      walkFiles(full, out);
-    } else {
-      out.push(full);
-    }
-  }
-  return out;
-}
+import { filesUnder } from "./file-tree.mjs";
+import { PAGES } from "./pages.mjs";
 
 const errors = [];
-const tsFiles = walkFiles("src");
+const tsFiles = filesUnder("src");
 const forbiddenCode = [
   { re: /\binnerHTML\b/, msg: "innerHTML is forbidden" },
   { re: /\bouterHTML\b/, msg: "outerHTML is forbidden" },
@@ -33,7 +24,7 @@ for (const file of tsFiles) {
   }
 }
 
-for (const page of ["index.html", "secondary.html", "leaderboards/index.html", "replays/index.html", "status/index.html"]) {
+for (const page of PAGES) {
   const html = readFileSync(join("public", page), "utf8");
   if (/https?:\/\//i.test(html)) {
     errors.push(`public/${page}: external URLs are forbidden`);
