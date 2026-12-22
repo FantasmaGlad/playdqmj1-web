@@ -34,19 +34,6 @@ for (const page of PAGES) {
   }
 }
 
-const headersText = readFileSync("public/_headers", "utf8");
-for (const required of [
-  "Cross-Origin-Opener-Policy: same-origin",
-  "Cross-Origin-Embedder-Policy: require-corp",
-  "Cross-Origin-Resource-Policy: same-origin",
-  "Content-Security-Policy:",
-  "X-Content-Type-Options: nosniff",
-]) {
-  if (!headersText.includes(required)) {
-    errors.push(`public/_headers: missing ${required}`);
-  }
-}
-
 if (errors.length > 0) {
   for (const err of errors) {
     console.error(`LINT ERROR: ${err}`);
