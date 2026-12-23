@@ -21,15 +21,13 @@ export function measurePicture(page, png) {
 export function measureSound(page) {
   return page.evaluate(() => {
     const { audio_active_channels: channels } = window.playdqmj1.snapshot();
-    if (!window.speakers) return { channels, time: 0, level: 0, crossings: 0 };
-    const samples = new Float32Array(window.speakers.fftSize);
-    window.speakers.getFloatTimeDomainData(samples);
-    const crossed = samples.filter((sample, index) => index > 0 && sample * samples[index - 1] < 0);
-    return {
-      channels,
-      time: window.speakers.context.currentTime,
-      level: samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0),
-      crossings: crossed.length / samples.length,
-    };
+    if (!window.speakers) return { channels, time: 0, sides: [] };
+    const sides = window.speakers.map((speaker) => {
+      const samples = new Float32Array(speaker.fftSize);
+      speaker.getFloatTimeDomainData(samples);
+      const crossed = samples.filter((sample, index) => index > 0 && sample * samples[index - 1] < 0);
+      return { level: samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0), crossings: crossed.length / samples.length };
+    });
+    return { channels, time: window.speakers[0].context.currentTime, sides };
   });
 }

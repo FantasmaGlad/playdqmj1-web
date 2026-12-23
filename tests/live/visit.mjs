@@ -38,6 +38,10 @@ export class Visit {
     return this.page.evaluate(() => JSON.stringify(window.playdqmj1.settings()));
   }
 
+  quality() {
+    return this.page.evaluate(() => window.playdqmj1.settings().quality_preset);
+  }
+
   shoot() {
     return this.page.locator("#screen").screenshot();
   }

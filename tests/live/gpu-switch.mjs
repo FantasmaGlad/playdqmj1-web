@@ -19,13 +19,20 @@ export function installGpuSwitch(page) {
       },
       blink(darkMs) {
         this.blinked = document.getElementById("screen");
+        this.known = window.devices.length;
         const lost = loser();
         if (!lost) return window.devices.at(-1).device.destroy();
         return new Promise((resolve) => {
           this.blinked.addEventListener("webglcontextlost", () => setTimeout(() => lost.restoreContext(), darkMs), { once: true });
-          this.blinked.addEventListener("webglcontextrestored", () => resolve(), { once: true });
+          this.blinked.addEventListener("webglcontextrestored", () => {
+            this.known = -1;
+            resolve();
+          }, { once: true });
           lost.loseContext();
         });
+      },
+      hasReopened() {
+        return window.devices.length > this.known;
       },
       keepsScreen() {
         return document.getElementById("screen") === this.blinked;

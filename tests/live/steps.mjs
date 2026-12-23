@@ -15,6 +15,7 @@ const KEY_MS = 5_000;
 const LEAST_LIGHT = 4;
 const LEAST_SHARP_PIXELS = 1_000;
 const LEAST_LEVEL = 0.02;
+const LEAST_CROSSINGS = 0.002;
 const MOST_CROSSINGS = 0.3;
 const LEAST_F3_TRIANGLES = 1_000;
 
@@ -59,19 +60,24 @@ async function draw(visit) {
   return `${backend}, ${await look(visit)}`;
 }
 
+function isMusic({ level, crossings }) {
+  return level >= LEAST_LEVEL && crossings >= LEAST_CROSSINGS && crossings <= MOST_CROSSINGS;
+}
+
 async function listen(visit) {
   let last = null;
   const heard = async (since) => {
     last = await measureSound(visit.page);
-    const { channels, time, level, crossings } = last;
-    return channels > 0 && time > since && level >= LEAST_LEVEL && crossings <= MOST_CROSSINGS && last;
+    const { channels, time, sides } = last;
+    return channels > 0 && time > since && sides.length === 2 && sides.every(isMusic) && last;
   };
   const wait = (since) => visit.until(SOUND_MS, () => heard(since), "no music").catch((error) => {
     throw new Error(`${error.message}, last heard ${JSON.stringify(last)}`);
   });
   const { time } = await wait(0);
   const later = await wait(time + SOUND_SECONDS);
-  return `${later.channels} channels, level ${later.level.toFixed(2)}, ${later.crossings.toFixed(2)} crossings, ${(later.time - time).toFixed(1)} s played`;
+  const [left, right] = later.sides.map(({ level, crossings }) => `level ${level.toFixed(2)} and ${crossings.toFixed(3)} crossings`);
+  return `${later.channels} channels, ${left} on the left, ${right} on the right, ${(later.time - time).toFixed(1)} s played`;
 }
 
 async function startSound(visit) {
@@ -88,16 +94,20 @@ async function pressF3(visit) {
 
 async function choose(visit) {
   await pressF3(visit);
-  const isSet = await visit.page.evaluate(() => window.playdqmj1.setSetting("quality_preset", "high"));
-  if (!isSet) throw new Error("the engine refuses a setting");
+  const before = await visit.quality();
+  const wanted = before === "high" ? "classic" : "high";
+  const isSet = await visit.page.evaluate((quality) => window.playdqmj1.setSetting("quality_preset", quality), wanted);
+  const after = await visit.quality();
+  if (!isSet || after !== wanted) throw new Error(`the quality went from ${before} to ${after}, not to ${wanted}`);
   visit.chosen = await visit.settings();
-  return "F3 answers, quality high";
+  return `F3 answers, quality from ${before} to ${after}`;
 }
 
 async function blink(visit) {
   visit.said.error = null;
   await visit.page.evaluate((darkMs) => window.gpuSwitch.blink(darkMs), DARK_MS);
   const { backend } = visit.wanted;
+  await visit.until(RETURN_MS, () => visit.page.evaluate(() => window.gpuSwitch.hasReopened()), "the engine opened no other device");
   await visit.until(RETURN_MS, async () => (await visit.snapshot()).gpu_backend === backend, "no picture");
   const measure = await look(visit);
   if (!await visit.page.evaluate(() => window.gpuSwitch.keepsScreen())) throw new Error("the canvas was replaced although the browser gave the GPU back");
