@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import test from "node:test";
 
-import { AudioOutput } from "../build/js/shell/audio.js";
+import { answersLatency, AudioOutput } from "../build/js/shell/audio.js";
 import { said as english } from "./fakes/text.mjs";
 
-function setup(t, { addModule = async () => {}, fetchModule = async () => ({}), deviceRate = 48_000 } = {}) {
+function setup(t, { addModule = async () => {}, fetchModule = async () => ({}), deviceRate = 48_000, readsLatency = true } = {}) {
   const contexts = [];
   const nodes = [];
   const clock = { now: 0 };
@@ -53,7 +53,7 @@ function setup(t, { addModule = async () => {}, fetchModule = async () => ({}), 
     working: () => calls.push(["working"]),
     log: (message) => said.push(`log: ${message}`),
   };
-  const audio = new AudioOutput({ scriptUrl: "/audio.js", fetchModule }, sink, events);
+  const audio = new AudioOutput({ scriptUrl: "/audio.js", fetchModule }, sink, events, readsLatency);
   const command = (tag, payload) => queue.push({ tag: () => tag, take_payload: () => new Uint8Array(payload), free() {} });
   const gesture = async (seconds = 0) => {
     clock.now += seconds * 1_000;
@@ -176,6 +176,26 @@ test("an output faster than the synthesizer follows is opened again at its faste
   await gesture();
   assert.deepEqual(contexts.map(({ sampleRate, state }) => [sampleRate, state]), [[384_000, "closed"], [192_000, "running"]]);
   assert.equal(nodes[0].context, contexts[1]);
+});
+
+test("the latency is never read outside Chromium, where the read can freeze the page, and its absence is explained", async (t) => {
+  const { contexts, nodes, calls, said, gesture } = setup(t, { readsLatency: false });
+  await gesture();
+  const reads = [];
+  for (const name of ["baseLatency", "outputLatency", "getOutputTimestamp"]) {
+    Object.defineProperty(contexts[0], name, { get: () => { reads.push(name); return 0.5; } });
+  }
+  nodes[0].port.onmessage({ data: new Uint32Array([1]) });
+  assert.deepEqual(calls.find(([name]) => name === "report"), ["report", 1, undefined]);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(said, ["log: Audio latency not measured: outside Chromium, reading it can freeze the page"]);
+});
+
+test("only a browser that names Chromium is asked for its latency", () => {
+  const brands = (...names) => ({ userAgentData: { brands: names.map((brand) => ({ brand, version: "1" })) } });
+  assert.equal(answersLatency(brands("Not A Brand", "Chromium")), true);
+  assert.equal(answersLatency(brands("Other")), false);
+  assert.equal(answersLatency({ userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/162.0" }), false);
 });
 
 test("a report carries the latency of the output, or none where the browser hides it", async (t) => {

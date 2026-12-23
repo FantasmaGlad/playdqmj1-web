@@ -36,8 +36,13 @@ function openContext(): AudioContext {
   return new AudioContext({ latencyHint: "interactive", sampleRate: FASTEST_OUTPUT_HZ });
 }
 
-function latencyOf({ baseLatency, outputLatency }: AudioContext): number | undefined {
-  return Number.isFinite(outputLatency) ? baseLatency + outputLatency : undefined;
+interface BrandedNavigator {
+  readonly userAgentData?: { readonly brands: readonly { readonly brand: string }[] };
+}
+
+export function answersLatency(navigator: Navigator): boolean {
+  const { userAgentData } = navigator as BrandedNavigator;
+  return userAgentData?.brands.some(({ brand }) => brand === "Chromium") ?? false;
 }
 
 export class AudioOutput {
@@ -53,7 +58,9 @@ export class AudioOutput {
     private readonly assets: AudioAssets,
     private readonly sink: AudioSink,
     private readonly events: AudioEvents,
+    private readonly readsLatency: boolean,
   ) {
+    if (!readsLatency) events.log("Audio latency not measured: outside Chromium, reading it can freeze the page");
     this.load().catch((error: unknown) => events.log(`Audio preload failed: ${describe(error)}`));
   }
 
@@ -105,13 +112,19 @@ export class AudioOutput {
     });
     node.port.onmessage = (event: MessageEvent<unknown>) => {
       if (node !== this.node || !(event.data instanceof Uint32Array)) return;
-      if (this.sink.report_audio(event.data, latencyOf(context))) this.events.working();
+      if (this.sink.report_audio(event.data, this.latencyOf(context))) this.events.working();
       else this.announce("audio_report_rejected");
     };
     node.onprocessorerror = (event) => this.fail(context, errorDetail(event, "the audio processor stopped"));
     node.connect(context.destination);
     this.sink.replay_audio();
     this.node = node;
+  }
+
+  private latencyOf(context: AudioContext): number | undefined {
+    if (!this.readsLatency) return undefined;
+    const { baseLatency, outputLatency } = context;
+    return Number.isFinite(outputLatency) ? baseLatency + outputLatency : undefined;
   }
 
   private stateChanged(context: AudioContext): void {

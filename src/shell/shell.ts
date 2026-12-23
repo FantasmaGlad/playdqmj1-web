@@ -1,7 +1,7 @@
 import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
 import type { ShellText } from "../locales/text.ts";
-import { type AudioAssets, AudioOutput } from "./audio.js";
+import { answersLatency, type AudioAssets, AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
 import {
   type ContractValidator,
@@ -64,7 +64,7 @@ export class Shell implements KeyTarget, BridgeHost {
       failed: (message, cause) => this.status.fail("audio", message, { cause }),
       working: () => this.status.resolve("audio"),
       log: (message) => view.console.warn(message),
-    });
+    }, answersLatency(view.navigator));
     this.session.restore_preferences(parts.settings.read());
     this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
