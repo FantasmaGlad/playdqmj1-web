@@ -67,24 +67,27 @@ test("stored text that the engine would refuse for its size is replaced", async 
   assert.equal(storage.settings, session.preferences());
 });
 
-test("a stored Dual Window opens at the first gesture, once", async () => {
-  const { view, shell, start, dom } = mountShell(cached, DUAL);
+test("a stored Dual Window opens at the first gesture on the screen, once", async () => {
+  const { view, canvas, shell, start, dom } = mountShell(cached, DUAL);
   await start();
   view.frame(16);
   assert.equal(shell.settings().display_mode, "dual_window");
   assert.equal(dom.error.textContent, "");
   const popup = view.popup = new FakePopup();
   view.dispatchEvent(new Event("pointerup"));
+  assert.equal(view.opened, 0);
+  canvas.dispatchEvent(new Event("pointerup"));
   view.frame(32);
-  view.dispatchEvent(new Event("pointerup"));
+  canvas.dispatchEvent(new Event("pointerup"));
+  assert.equal(view.opened, 1);
   assert.deepEqual([popup.focused, shell.settings().display_mode], [false, "dual_window"]);
 });
 
 test("a stored Dual Window that the browser blocks is explained once and stays stored", async () => {
-  const { view, session, shell, start, storage, dom } = mountShell(cached, DUAL);
+  const { view, canvas, session, shell, start, storage, dom } = mountShell(cached, DUAL);
   await start();
   view.frame(16);
-  view.dispatchEvent(new Event("pointerup"));
+  canvas.dispatchEvent(new Event("pointerup"));
   assert.match(dom.notice.textContent, /pop-ups/);
   assert.equal(shell.settings().display_mode, "adaptive");
   assert.equal(storage.settings, DUAL);
@@ -98,8 +101,32 @@ test("a stored Dual Window that the browser blocks is explained once and stays s
   assert.match(storage.settings, /^display_mode=dual_window$/m);
   assert.match(storage.settings, /^master_volume=50$/m);
   view.popup = new FakePopup();
-  view.dispatchEvent(new Event("pointerup"));
+  canvas.dispatchEvent(new Event("pointerup"));
   assert.equal(shell.settings().display_mode, "adaptive");
+});
+
+test("a gesture that cannot open a window leaves the stored Dual Window to the next one", async () => {
+  const { view, canvas, shell, start, dom } = mountShell(cached, DUAL);
+  await start();
+  view.frame(16);
+  view.navigator.userActivation.isActive = false;
+  view.dispatchEvent(Object.assign(new Event("keydown"), { code: "Escape" }));
+  canvas.dispatchEvent(new Event("pointerup"));
+  assert.deepEqual([view.opened, shell.settings().display_mode], [0, "dual_window"]);
+  assert.doesNotMatch(dom.error.textContent, /pop-ups/);
+  view.navigator.userActivation.isActive = true;
+  view.popup = new FakePopup();
+  canvas.dispatchEvent(new Event("pointerup"));
+  assert.equal(view.opened, 1);
+});
+
+test("a stopped engine opens no window", async () => {
+  const { view, canvas, session, start } = mountShell(cached, DUAL);
+  await start();
+  session.tick_frame = () => { throw new Error("unreachable"); };
+  view.frame(16);
+  canvas.dispatchEvent(new Event("pointerup"));
+  assert.equal(view.opened, 0);
 });
 
 test("the engine asks the page for a ROM, and a refused file chooser is explained", async () => {

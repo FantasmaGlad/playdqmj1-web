@@ -119,6 +119,56 @@ test("a blocked popup refuses Dual Window and keeps the mode", async ({ game, pa
   await expect(game.error).toHaveText("Dual Window needs pop-ups to be allowed for this site");
 });
 
+const DUAL_KEPT = "display_mode=dual_window\nmaster_volume=35\n";
+const AT_REST = "the page is at rest";
+
+async function visitAtRest(game, page, files = {}) {
+  await game.storeBeforeVisit(files);
+  await page.evaluate((text) => localStorage.setItem("playdqmj1.settings", text), DUAL_KEPT);
+  await page.addInitScript(([message, waitsForRom]) => {
+    const { open } = window;
+    window.open = (...target) => (navigator.userActivation.isActive ? open.apply(window, target) : null);
+    const watch = () => {
+      const ready = window.playdqmj1 !== undefined && (!waitsForRom || document.getElementById("panel").hidden);
+      if (ready && !navigator.userActivation.isActive) console.info(message);
+      else requestAnimationFrame(watch);
+    };
+    if (window.opener === null) requestAnimationFrame(watch);
+  }, [AT_REST, Object.keys(files).length > 0]);
+  const rest = page.waitForEvent("console", (message) => message.text() === AT_REST);
+  await game.open();
+  await rest;
+}
+
+function storedSettings(page) {
+  return page.evaluate(() => localStorage.getItem("playdqmj1.settings"));
+}
+
+test("Escape before any other gesture leaves the stored bottom screen to the next one", async ({ game, page, rom }) => {
+  await visitAtRest(game, page, { [recordName(rom)]: rom });
+  await page.keyboard.press("Escape");
+  const opened = page.waitForEvent("popup");
+  await page.mouse.click(300, 300);
+  const popup = await opened;
+  await expect.poll(() => boundToEngine(popup)).toBe(true);
+  await expect(game.error).toHaveText("");
+  expect(await displayMode(game)).toBe("dual_window");
+  expect(await game.setSetting("master_volume", "40")).toBe(true);
+  expect(await storedSettings(page)).toMatch(/^display_mode=dual_window$[^]*^master_volume=40$/m);
+});
+
+test("the first click on the file choice or on a link does what it says before a stored bottom screen opens", async ({ game, page }) => {
+  await visitAtRest(game, page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator(".file-btn").click();
+  await chooser;
+  expect(page.context().pages()).toHaveLength(1);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "Leaderboards" }).click();
+  expect(new URL((await opened).url()).pathname).toBe("/leaderboards");
+  expect(await displayMode(game)).toBe("dual_window");
+});
+
 test("a stored bottom screen that the browser blocks is explained at the first gesture", async ({ game, page, rom }) => {
   await game.storeBeforeVisit({ [recordName(rom)]: rom });
   await page.evaluate(() => localStorage.setItem("playdqmj1.settings", "display_mode=dual_window\n"));
@@ -129,6 +179,8 @@ test("a stored bottom screen that the browser blocks is explained at the first g
   await page.mouse.click(300, 300);
   await expect(game.notice).toHaveText("Dual Window needs pop-ups to be allowed for this site");
   expect(await displayMode(game)).toBe("adaptive");
+  await game.setSetting("quality_preset", "classic");
+  expect(await storedSettings(page)).toMatch(/^display_mode=dual_window$/m);
 });
 
 test("a stored bottom screen opens at the first gesture of a visit", async ({ game, page, rom }) => {

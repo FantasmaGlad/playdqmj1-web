@@ -47,6 +47,7 @@ export class Shell implements KeyTarget, BridgeHost {
   private lastCpuMs = 0;
   private backend: GpuSummary["backend"] | null = null;
   private displayMode: DisplayModeId;
+  private engineStopped = false;
 
   constructor(
     private readonly parts: ShellParts,
@@ -84,6 +85,7 @@ export class Shell implements KeyTarget, BridgeHost {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
     bindKeyboard(this.view, this);
+    this.parts.canvas.addEventListener("pointerup", () => this.displayGesture());
     this.loop.start();
     this.parts.loader.attach(this.session);
   }
@@ -113,7 +115,12 @@ export class Shell implements KeyTarget, BridgeHost {
 
   gesture(): void {
     this.audio.resume();
-    if (this.displayMode === DUAL && !this.dual.isOpen && !this.openDual()) this.showSingle();
+  }
+
+  displayGesture(): void {
+    if (this.engineStopped || this.displayMode !== DUAL || this.dual.isOpen) return;
+    if (!this.view.navigator.userActivation.isActive) return;
+    if (!this.openDual()) this.showSingle();
   }
 
   settings(): Settings {
@@ -149,6 +156,7 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private stopped(error: unknown): void {
+    this.engineStopped = true;
     this.parts.loader.engineLost();
     this.status.fail("engine", "engine_stopped", { cause: describe(error) });
   }

@@ -6,10 +6,15 @@ export interface KeyTarget {
   focusLost(): void;
   capturesKeys(): boolean;
   gesture(): void;
+  displayGesture(): void;
 }
 
 export function isEngineKey(code: string): boolean {
   return ENGINE_KEY.test(code);
+}
+
+function onControl({ target }: Event): boolean {
+  return (target as Partial<Element> | null)?.matches?.("a, button, input") ?? false;
 }
 
 export function bindKeyboard(view: Window, target: KeyTarget): void {
@@ -20,7 +25,9 @@ export function bindKeyboard(view: Window, target: KeyTarget): void {
     const command = event.ctrlKey || event.metaKey;
     if (event.code === "F3" && !command) f3Held = true;
     const kept = !command && (f3Held || event.code === "Escape" || target.capturesKeys());
-    if (target.keyDown(event.code, event.repeat, command) || kept) event.preventDefault();
+    const taken = target.keyDown(event.code, event.repeat, command);
+    if (taken || kept) event.preventDefault();
+    if (!taken && !command && !f3Held && !event.repeat && !onControl(event)) target.displayGesture();
   });
   view.addEventListener("keyup", (event) => {
     if (!isEngineKey(event.code)) return;

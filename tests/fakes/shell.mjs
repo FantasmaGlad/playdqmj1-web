@@ -80,11 +80,12 @@ export function mountShell(answer, stored = null, storage = new FakeStorage(stor
   };
   const stoppedCopy = new StoppedCopy(() => storage, (message) => log.push(message));
   const loader = new RomLoader(new RomClient(() => new FakePort(answer)), validator, view.navigator.storage, stoppedCopy, romStatus(status, () => {}));
-  const shell = new Shell({ session, canvas: new FakeElement(), status, loader, chooseRom, validator, settings, text, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
+  const canvas = new FakeElement();
+  const shell = new Shell({ session, canvas, status, loader, chooseRom, validator, settings, text, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
   const start = async () => {
     const restored = loader.restore();
     await shell.start();
     await restored;
   };
-  return { view, session, dom, shell, loader, chooser, start, storage, log };
+  return { view, canvas, session, dom, shell, loader, chooser, start, storage, log };
 }

@@ -8,6 +8,7 @@ function keyboard({ captures = false, handles = () => false } = {}) {
   const calls = [];
   bindKeyboard(view, {
     gesture: () => calls.push("gesture"),
+    displayGesture: () => calls.push("display gesture"),
     keyDown: (code, repeat, command) => {
       calls.push(["down", command && "command", repeat && "repeat", code].filter(Boolean).join(" "));
       return handles(code, command);
@@ -16,8 +17,9 @@ function keyboard({ captures = false, handles = () => false } = {}) {
     focusLost: () => calls.push("focus lost"),
     capturesKeys: () => captures,
   });
-  const send = (type, code, more = {}) => {
+  const send = (type, code, { on = null, ...more } = {}) => {
     const event = Object.assign(new Event(type, { cancelable: true }), { code, ...more });
+    if (on) Object.defineProperty(event, "target", { value: { matches: (selector) => selector.split(", ").includes(on) } });
     view.dispatchEvent(event);
     return { calls: calls.splice(0), prevented: event.defaultPrevented };
   };
@@ -26,11 +28,25 @@ function keyboard({ captures = false, handles = () => false } = {}) {
 
 test("a held key is one gesture, and the engine hears that it repeats", () => {
   const { send } = keyboard();
-  assert.deepEqual(send("keydown", "ArrowDown").calls, ["gesture", "down ArrowDown"]);
+  assert.deepEqual(send("keydown", "ArrowDown").calls, ["gesture", "down ArrowDown", "display gesture"]);
   assert.deepEqual(send("keydown", "ArrowDown", { repeat: true }).calls, ["down repeat ArrowDown"]);
   assert.deepEqual(send("keydown", "Escape", { repeat: true }).calls, ["down repeat Escape"]);
   assert.deepEqual(send("keydown", "Digit1").calls, ["gesture"]);
   assert.deepEqual(send("pointerup").calls, ["gesture"]);
+});
+
+test("a key shows the second window only when nothing else uses it", () => {
+  const { send } = keyboard({ handles: (code, command) => command || code === "ArrowRight" });
+  const shows = (code, more) => send("keydown", code, more).calls.includes("display gesture");
+  assert.equal(shows("ArrowDown"), true);
+  assert.equal(shows("Enter", { on: "body" }), true);
+  for (const on of ["a", "button", "input"]) assert.equal(shows("Enter", { on }), false);
+  assert.equal(shows("ArrowDown", { repeat: true }), false);
+  assert.equal(shows("ArrowRight"), false);
+  assert.equal(shows("KeyO", { ctrlKey: true }), false);
+  assert.equal(shows("Tab"), false);
+  assert.equal(shows("F3"), false);
+  assert.equal(shows("KeyC"), false);
 });
 
 test("the browser keeps its shortcuts, except those that the engine takes", () => {
