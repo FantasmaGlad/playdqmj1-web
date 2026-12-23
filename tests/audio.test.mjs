@@ -60,7 +60,7 @@ function setup(t, { addModule = async () => {}, fetchModule = async () => ({}), 
     audio.resume();
     await nextTurn();
   };
-  return { audio, contexts, nodes, calls, said, command, gesture };
+  return { audio, contexts, nodes, calls, said, queue, command, gesture };
 }
 
 function processorError(message) {
@@ -169,6 +169,18 @@ test("a processor error clears the report, names its cause and rebuilds the same
   audio.pump();
   assert.equal(contexts.length, 2);
   assert.deepEqual(nodes[1].heard, [[3, [2]], [5, []], [2, [8, 7]], [4, [9]]]);
+});
+
+test("a command leaves nothing in the engine and is moved to the processor, not copied", async (t) => {
+  const { audio, nodes, queue, gesture } = setup(t);
+  await gesture();
+  const payload = new Uint8Array([8, 7]);
+  let freed = 0;
+  queue.push({ tag: () => 2, take_payload: () => payload, free: () => { freed += 1; } });
+  audio.pump();
+  assert.deepEqual(nodes[0].heard, [[2, [8, 7]]]);
+  assert.equal(freed, 1);
+  assert.equal(payload.buffer.detached, true);
 });
 
 test("an output faster than the synthesizer follows is opened again at its fastest rate", async (t) => {

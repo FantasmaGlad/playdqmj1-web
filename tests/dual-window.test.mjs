@@ -134,6 +134,23 @@ test("choosing Dual Window again brings its popup to the front", async () => {
   assert.equal(popup.focused, true);
 });
 
+test("a popup that the player just closed is opened again, not brought to the front", async () => {
+  const { view, shell, popup } = await dual();
+  popup.closed = true;
+  view.popup = new FakePopup();
+  assert.equal(shell.setSetting("display_mode", "dual_window"), true);
+  assert.deepEqual([popup.focused, view.opened], [false, 2]);
+});
+
+test("the engine hears that either window lost the focus", async () => {
+  const { view, session, popup } = await dual();
+  let lost = 0;
+  session.focus_lost = () => { lost += 1; };
+  view.dispatchEvent(new Event("blur"));
+  popup.page.dispatchEvent(new Event("blur"));
+  assert.equal(lost, 2);
+});
+
 test("a popup that shows another page of the site waits for the bottom screen", async () => {
   const { view, session, shell, popup } = await dual();
   const first = popup.page.canvas;
