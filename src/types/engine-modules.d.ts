@@ -29,8 +29,8 @@ declare module "playdqmj1-wasm" {
     restore_preferences(text: string): void;
     resize(width: number, height: number, dpi_scale: number): void;
     resize_secondary(width: number, height: number): void;
-    tick_frame(dt_ms: number, cpu_ms: number): boolean;
-    key_down(code: string, repeat: boolean, command: boolean): string | undefined;
+    tick_frame(dt_ms: number): boolean;
+    key_down(code: string, repeat: boolean, command: boolean, shift: boolean): string | undefined;
     key_up(code: string): void;
     focus_lost(): void;
     is_f3_visible(): boolean;

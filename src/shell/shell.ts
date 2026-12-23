@@ -44,7 +44,6 @@ export class Shell implements KeyTarget, BridgeHost {
   private readonly dual: DualWindow;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
-  private lastCpuMs = 0;
   private backend: GpuSummary["backend"] | null = null;
   private displayMode: DisplayModeId;
   private engineStopped = false;
@@ -95,8 +94,8 @@ export class Shell implements KeyTarget, BridgeHost {
     return this.parts.loader.open(file);
   }
 
-  keyDown(code: string, repeat: boolean, command: boolean): boolean {
-    const json = this.session.key_down(code, repeat, command);
+  keyDown(code: string, repeat: boolean, command: boolean, shift: boolean): boolean {
+    const json = this.session.key_down(code, repeat, command, shift);
     if (json === undefined) return false;
     this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
     return true;
@@ -146,13 +145,11 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private frame(dt: number): void {
-    const start = performance.now();
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     this.dual.frame();
     this.audio.pump();
-    this.session.tick_frame(dt, this.lastCpuMs);
-    this.lastCpuMs = performance.now() - start;
+    this.session.tick_frame(dt);
     this.parts.settings.follow(this.session.preferences());
     this.status.play(this.session.is_rom_ready());
   }

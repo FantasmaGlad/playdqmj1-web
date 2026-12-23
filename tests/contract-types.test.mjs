@@ -30,6 +30,7 @@ type Fits<A, B> = [A] extends [B] ? true : false;
 export const checks: [
   Same<DisplayMode, contract.DisplayModeId>,
   Same<QualityPreset, contract.QualityPresetId>,
+  Same<RenderResolution, contract.RenderResolutionId>,
   Same<VsyncMode, contract.VsyncModeId>,
   Same<MasterVolume, contract.MasterVolumeId>,
   Same<Settings, contract.Settings>,
@@ -39,7 +40,7 @@ export const checks: [
   Fits<UiEvent, contract.UiEvent>,
   Same<UiEvent["event"], contract.UiEvent["event"]>,
   Same<Extract<UiEvent, { event: "setting_changed" }>["setting"], contract.SettingId>,
-] = [true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
 `;
 
 function compile(schema) {

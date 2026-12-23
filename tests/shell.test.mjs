@@ -107,10 +107,13 @@ test("the client contract schema validates engine documents when the module is a
     return;
   }
   const validator = new ContractValidator(JSON.parse(readFileSync(file, "utf8")));
-  validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic", vsync_mode: "unlocked", master_volume: "0" });
+  validator.validate("settings", {
+    display_mode: "dual_window", picture_format: "auto", quality_preset: "classic", render_resolution: "auto",
+    vsync_mode: "unlocked", frame_limit: "stable", master_volume: "0",
+  });
   validator.validate("ui_event", { event: "setting_changed", setting: "display_mode", value: "dual_window" });
   validator.validate("rom_summary", { region: "eur", game_code: "AJRP", files: 3845, sequences: 120 });
-  assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing vsync_mode/);
+  assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing picture_format/);
 });
 
 test("the worklet text decoder follows UTF-8 and replaces malformed sequences", () => {

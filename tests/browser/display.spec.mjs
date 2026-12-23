@@ -62,7 +62,7 @@ test("the bottom screen and its keyboard come back after the popup reloads", asy
   await popup.reload();
   await expect.poll(() => boundToEngine(popup)).toBe(true);
   expect(await displayMode(game)).toBe("dual_window");
-  for (const key of ["Escape", "ArrowDown", "ArrowRight"]) await popup.keyboard.press(key);
+  for (const key of ["Escape", "ArrowDown", "ArrowDown", "ArrowRight"]) await popup.keyboard.press(key);
   await expect.poll(async () => (await game.snapshot()).quality_preset).not.toBe("ultra");
 });
 
@@ -219,7 +219,7 @@ test("the engine opens the file chooser of the page from its shortcut and from i
   await page.keyboard.press("Control+KeyO");
   await expect.poll(() => choosers).toBe(1);
   await page.keyboard.press("Escape");
-  for (let row = 0; row < 4; row += 1) await page.keyboard.press("ArrowDown");
+  for (let row = 0; row < 7; row += 1) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => choosers).toBe(2);
 });

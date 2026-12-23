@@ -1,7 +1,7 @@
 const ENGINE_KEY = /^(?:Escape|F3|(?:Numpad)?Enter|Arrow(?:Up|Down|Left|Right)|Key[A-Z])$/;
 
 export interface KeyTarget {
-  keyDown(code: string, repeat: boolean, command: boolean): boolean;
+  keyDown(code: string, repeat: boolean, command: boolean, shift: boolean): boolean;
   keyUp(code: string): void;
   focusLost(): void;
   capturesKeys(): boolean;
@@ -25,7 +25,7 @@ export function bindKeyboard(view: Window, target: KeyTarget): void {
     if (event.altKey || (command && event.shiftKey) || !isEngineKey(event.code)) return;
     if (event.code === "F3" && !command) f3Held = true;
     const kept = !command && (f3Held || event.code === "Escape" || target.capturesKeys());
-    const taken = target.keyDown(event.code, event.repeat, command);
+    const taken = target.keyDown(event.code, event.repeat, command, event.shiftKey);
     if (taken || kept) event.preventDefault();
     if (!taken && !command && !f3Held && !event.repeat && !onControl(event)) target.displayGesture();
   });

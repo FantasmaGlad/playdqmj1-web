@@ -9,8 +9,8 @@ function keyboard({ captures = false, handles = () => false } = {}) {
   bindKeyboard(view, {
     gesture: () => calls.push("gesture"),
     displayGesture: () => calls.push("display gesture"),
-    keyDown: (code, repeat, command) => {
-      calls.push(["down", command && "command", repeat && "repeat", code].filter(Boolean).join(" "));
+    keyDown: (code, repeat, command, shift) => {
+      calls.push(["down", command && "command", shift && "shift", repeat && "repeat", code].filter(Boolean).join(" "));
       return handles(code, command);
     },
     keyUp: (code) => calls.push(`up ${code}`),
@@ -31,6 +31,7 @@ test("a held key is one gesture, and the engine hears that it repeats", () => {
   assert.deepEqual(send("keydown", "ArrowDown").calls, ["gesture", "down ArrowDown", "display gesture"]);
   assert.deepEqual(send("keydown", "ArrowDown", { repeat: true }).calls, ["down repeat ArrowDown"]);
   assert.deepEqual(send("keydown", "Escape", { repeat: true }).calls, ["down repeat Escape"]);
+  assert.deepEqual(send("keydown", "ArrowRight", { repeat: true, shiftKey: true }).calls, ["down shift repeat ArrowRight"]);
   assert.deepEqual(send("keydown", "Digit1").calls, ["gesture"]);
   assert.deepEqual(send("pointerup").calls, ["gesture"]);
 });

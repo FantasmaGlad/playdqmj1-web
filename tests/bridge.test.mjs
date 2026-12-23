@@ -33,13 +33,13 @@ test("the interface of the page has the version of the contract that its documen
 
 test("the interface of the page passes on everything that it is given", () => {
   const { api, calls } = bridge();
-  api.keyDown("KeyO", true, true);
+  api.keyDown("KeyO", true, true, true);
   api.keyDown("KeyO");
   api.keyUp("KeyO");
   api.setSetting("master_volume", "50");
   assert.deepEqual(calls, [
-    ["keyDown", "KeyO", true, true],
-    ["keyDown", "KeyO", false, false],
+    ["keyDown", "KeyO", true, true, true],
+    ["keyDown", "KeyO", false, false, false],
     ["keyUp", "KeyO"],
     ["setSetting", "master_volume", "50"],
   ]);
