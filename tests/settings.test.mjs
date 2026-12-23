@@ -75,7 +75,7 @@ test("a value that the engine takes back by itself is stored without the others"
 test("a choice equal to the value in use replaces another one that was stored", async () => {
   const { canvas, view, shell, start, storage } = mountShell(cached, DUAL);
   await start();
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   view.frame(16);
   assert.match(storage.settings, /^display_mode=dual_window$/m);
   assert.equal(shell.setSetting("display_mode", "adaptive"), true);
@@ -99,9 +99,9 @@ test("a stored Dual Window opens at the first gesture on the screen, once", asyn
   const popup = view.popup = new FakePopup();
   view.dispatchEvent(new Event("pointerup"));
   assert.equal(view.opened, 0);
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   view.frame(32);
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.equal(view.opened, 1);
   assert.deepEqual([popup.focused, shell.settings().display_mode], [false, "dual_window"]);
 });
@@ -110,7 +110,7 @@ test("a stored Dual Window that the browser blocks is explained once and stays s
   const { view, canvas, session, shell, start, storage, dom } = mountShell(cached, DUAL);
   await start();
   view.frame(16);
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.match(dom.notice.textContent, /pop-ups/);
   assert.equal(shell.settings().display_mode, "adaptive");
   assert.equal(storage.settings, DUAL);
@@ -124,7 +124,7 @@ test("a stored Dual Window that the browser blocks is explained once and stays s
   assert.match(storage.settings, /^display_mode=dual_window$/m);
   assert.match(storage.settings, /^master_volume=50$/m);
   view.popup = new FakePopup();
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.equal(shell.settings().display_mode, "adaptive");
 });
 
@@ -134,12 +134,12 @@ test("a gesture that cannot open a window leaves the stored Dual Window to the n
   view.frame(16);
   view.navigator.userActivation.isActive = false;
   view.dispatchEvent(Object.assign(new Event("keydown"), { code: "Escape" }));
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.deepEqual([view.opened, shell.settings().display_mode], [0, "dual_window"]);
   assert.doesNotMatch(dom.error.textContent, /pop-ups/);
   view.navigator.userActivation.isActive = true;
   view.popup = new FakePopup();
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.equal(view.opened, 1);
 });
 
@@ -148,7 +148,7 @@ test("a stopped engine opens no window", async () => {
   await start();
   session.tick_frame = () => { throw new Error("unreachable"); };
   view.frame(16);
-  canvas.dispatchEvent(new Event("pointerup"));
+  canvas.press();
   assert.equal(view.opened, 0);
 });
 

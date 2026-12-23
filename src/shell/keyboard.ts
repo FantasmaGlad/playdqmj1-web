@@ -24,10 +24,12 @@ export function bindKeyboard(view: Window, target: KeyTarget): void {
     const command = event.ctrlKey || event.metaKey;
     if (event.altKey || (command && event.shiftKey) || !isEngineKey(event.code)) return;
     if (event.code === "F3" && !command) f3Held = true;
-    const kept = !command && (f3Held || event.code === "Escape" || target.capturesKeys());
+    const captured = target.capturesKeys();
+    const kept = !command && (f3Held || event.code === "Escape" || captured);
     const taken = target.keyDown(event.code, event.repeat, command, event.shiftKey);
     if (taken || kept) event.preventDefault();
-    if (!taken && !command && !f3Held && !event.repeat && !onControl(event)) target.displayGesture();
+    const used = taken || command || f3Held || captured || target.capturesKeys();
+    if (!used && !event.repeat && !onControl(event)) target.displayGesture();
   });
   view.addEventListener("keyup", (event) => {
     if (!isEngineKey(event.code)) return;

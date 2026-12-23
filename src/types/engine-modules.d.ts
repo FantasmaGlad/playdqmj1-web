@@ -34,6 +34,7 @@ declare module "playdqmj1-wasm" {
     key_up(code: string): void;
     pointer_move(x: number, y: number): void;
     pointer_leave(): void;
+    pointer_target(): string;
     pointer_down(): string | undefined;
     focus_lost(): void;
     is_f3_visible(): boolean;

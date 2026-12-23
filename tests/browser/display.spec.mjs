@@ -29,17 +29,9 @@ function displayMode(game) {
 }
 
 test("the page publishes its interface only once the display is ready", async ({ game, page }) => {
-  await page.addInitScript(() => {
-    const { requestAdapter } = GPU.prototype;
-    const held = new Promise((resolve) => { window.giveAdapter = resolve; });
-    GPU.prototype.requestAdapter = async function (...options) {
-      window.adapterAsked = true;
-      await held;
-      return requestAdapter.apply(this, options);
-    };
-  });
+  await game.holdAdapter();
   await game.open();
-  await expect.poll(() => page.evaluate(() => window.adapterAsked)).toBe(true);
+  await game.asksAdapter();
   expect(await page.evaluate(() => typeof window.playdqmj1)).toBe("undefined");
   await page.evaluate(() => window.giveAdapter());
   await game.ready();
@@ -144,9 +136,13 @@ function storedSettings(page) {
   return page.evaluate(() => localStorage.getItem("playdqmj1.settings"));
 }
 
-test("Escape before any other gesture leaves the stored bottom screen to the next one", async ({ game, page, rom }) => {
+test("Escape before any other gesture leaves the stored bottom screen to the first one on the game", async ({ game, page, rom }) => {
   await visitAtRest(game, page, { [recordName(rom)]: rom });
   await page.keyboard.press("Escape");
+  await game.advances();
+  await page.mouse.click(5, 5);
+  await game.advances();
+  expect(page.context().pages()).toHaveLength(1);
   const opened = page.waitForEvent("popup");
   await page.mouse.click(300, 300);
   const popup = await opened;
@@ -155,6 +151,26 @@ test("Escape before any other gesture leaves the stored bottom screen to the nex
   expect(await displayMode(game)).toBe("dual_window");
   expect(await game.setSetting("master_volume", "40")).toBe(true);
   expect(await storedSettings(page)).toMatch(/^display_mode=dual_window$[^]*^master_volume=40$/m);
+});
+
+test("the keys that use the menu leave a stored bottom screen closed", async ({ game, page, rom }) => {
+  await page.addInitScript(() => {
+    window.openings = 0;
+    window.open = () => {
+      window.openings += 1;
+      return null;
+    };
+  });
+  const openings = () => page.evaluate(() => window.openings);
+  await visitAtRest(game, page, { [recordName(rom)]: rom });
+  await page.keyboard.press("Escape");
+  for (let row = 0; row < 7; row += 1) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await game.opensChooser();
+  await page.keyboard.press("Escape");
+  expect([await openings(), await displayMode(game)]).toEqual([0, "dual_window"]);
+  await page.keyboard.press("ArrowDown");
+  expect(await openings()).toBe(1);
 });
 
 test("the first click on the file choice or on a link does what it says before a stored bottom screen opens", async ({ game, page }) => {

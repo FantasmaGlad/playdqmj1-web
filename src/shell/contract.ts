@@ -17,6 +17,8 @@ export interface Settings {
 
 export type SettingId = keyof Settings;
 
+export type PointerTargetId = "game" | "menu_word" | "menu";
+
 export interface RomSummary {
   region: "eur" | "usa" | "jpn";
   game_code: string;

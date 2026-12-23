@@ -8,6 +8,7 @@ import {
   type DebugSnapshot,
   type DisplayModeId,
   type GpuSummary,
+  type PointerTargetId,
   type SettingId,
   type Settings,
   type UiEvent,
@@ -25,6 +26,8 @@ import { CanvasSizer } from "./surface.js";
 const DUAL: DisplayModeId = "dual_window";
 const SINGLE: DisplayModeId = "adaptive";
 const DUAL_BACKEND: GpuSummary["backend"] = "webgpu";
+
+type EngineState = "starting" | "running" | "stopped";
 
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
@@ -48,7 +51,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   private readonly loop: FrameLoop;
   private backend: GpuSummary["backend"] | null = null;
   private displayMode: DisplayModeId;
-  private engineStopped = false;
+  private engine: EngineState = "starting";
 
   constructor(
     private readonly parts: ShellParts,
@@ -88,7 +91,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
     bindKeyboard(this.view, this);
-    this.parts.canvas.addEventListener("pointerup", () => this.displayGesture());
+    this.engine = "running";
     this.loop.start();
     this.parts.loader.attach(this.session);
   }
@@ -114,7 +117,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   }
 
   takesPointer(): boolean {
-    return !this.engineStopped && this.session.is_menu_open();
+    return this.engine === "running";
   }
 
   pointerMove(x: number, y: number): void {
@@ -123,6 +126,12 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
 
   pointerLeave(): void {
     this.session.pointer_leave();
+  }
+
+  pointerTarget(): PointerTargetId {
+    const target = this.session.pointer_target();
+    this.parts.validator.validate("pointer_target", target);
+    return target as PointerTargetId;
   }
 
   pointerDown(): void {
@@ -134,7 +143,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   }
 
   displayGesture(): void {
-    if (this.engineStopped || this.displayMode !== DUAL || this.dual.isOpen) return;
+    if (this.engine !== "running" || this.displayMode !== DUAL || this.dual.isOpen) return;
     if (!this.view.navigator.userActivation.isActive) return;
     if (!this.openDual()) this.showSingle();
   }
@@ -172,7 +181,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   }
 
   private stopped(error: unknown): void {
-    this.engineStopped = true;
+    this.engine = "stopped";
     this.parts.loader.engineLost();
     this.status.fail("engine", "engine_stopped", { cause: describe(error) });
   }

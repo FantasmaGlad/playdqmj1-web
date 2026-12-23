@@ -6,16 +6,18 @@ import { bindKeyboard } from "../build/js/shell/keyboard.js";
 function keyboard({ captures = false, handles = () => false } = {}) {
   const view = new EventTarget();
   const calls = [];
+  const menu = { open: captures };
   bindKeyboard(view, {
     gesture: () => calls.push("gesture"),
     displayGesture: () => calls.push("display gesture"),
     keyDown: (code, repeat, command, shift) => {
       calls.push(["down", command && "command", shift && "shift", repeat && "repeat", code].filter(Boolean).join(" "));
+      if (code === "Escape") menu.open = !menu.open;
       return handles(code, command);
     },
     keyUp: (code) => calls.push(`up ${code}`),
     focusLost: () => calls.push("focus lost"),
-    capturesKeys: () => captures,
+    capturesKeys: () => menu.open,
   });
   const send = (type, code, { on = null, ...more } = {}) => {
     const event = Object.assign(new Event(type, { cancelable: true }), { code, ...more });
@@ -23,7 +25,7 @@ function keyboard({ captures = false, handles = () => false } = {}) {
     view.dispatchEvent(event);
     return { calls: calls.splice(0), prevented: event.defaultPrevented };
   };
-  return { send };
+  return { send, menu };
 }
 
 test("a held key is one gesture, and the engine hears that it repeats", () => {
@@ -48,6 +50,18 @@ test("a key shows the second window only when nothing else uses it", () => {
   assert.equal(shows("Tab"), false);
   assert.equal(shows("F3"), false);
   assert.equal(shows("KeyC"), false);
+});
+
+test("a key that serves the menu, opens it or closes it never shows the second window", () => {
+  const { send, menu } = keyboard();
+  const shows = (code) => send("keydown", code).calls.includes("display gesture");
+  assert.equal(shows("ArrowDown"), true);
+  assert.equal(shows("Escape"), false);
+  assert.equal(menu.open, true);
+  for (const code of ["ArrowDown", "Enter", "KeyR"]) assert.equal(shows(code), false, code);
+  assert.equal(shows("Escape"), false);
+  assert.equal(menu.open, false);
+  assert.equal(shows("ArrowDown"), true);
 });
 
 test("the browser keeps its shortcuts, except those that the engine takes", () => {

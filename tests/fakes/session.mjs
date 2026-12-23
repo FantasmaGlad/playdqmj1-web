@@ -41,6 +41,13 @@ export class FakeSession {
   key_down() {}
   key_up() {}
   focus_lost() {}
+  pointer_move() {}
+  pointer_leave() {}
+  pointer_down() {}
+
+  pointer_target() {
+    return this.is_menu_open() ? "menu" : "game";
+  }
 
   probe_gpu_for_canvas() {
     return this.gpu();

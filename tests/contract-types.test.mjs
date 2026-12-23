@@ -33,6 +33,7 @@ export const checks: [
   Same<RenderResolution, contract.RenderResolutionId>,
   Same<VsyncMode, contract.VsyncModeId>,
   Same<MasterVolume, contract.MasterVolumeId>,
+  Same<PointerTarget, contract.PointerTargetId>,
   Same<Settings, contract.Settings>,
   Same<RomSummary, contract.RomSummary>,
   Same<GpuSummary, contract.GpuSummary>,
@@ -40,7 +41,7 @@ export const checks: [
   Fits<UiEvent, contract.UiEvent>,
   Same<UiEvent["event"], contract.UiEvent["event"]>,
   Same<Extract<UiEvent, { event: "setting_changed" }>["setting"], contract.SettingId>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
 `;
 
 function compile(schema) {
