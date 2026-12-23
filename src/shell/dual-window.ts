@@ -93,9 +93,10 @@ export class DualWindow {
     canvas.ariaLabel = this.text.bottom_screen;
     keepWheel(canvas);
     const sizer = new CanvasSizer(canvas, popup);
-    sizer.take();
+    const size = sizer.take();
     try {
       this.surface.attach_secondary_canvas(canvas);
+      if (size) this.surface.resize_secondary(size.width, size.height);
       this.sizer = sizer;
       this.page = page;
       this.events.attached(popup);

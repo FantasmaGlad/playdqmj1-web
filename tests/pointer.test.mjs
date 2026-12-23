@@ -67,7 +67,7 @@ test("a position reaches the engine in its own pixels, once per frame and only w
   assert.deepEqual(frame(), ["leave"]);
 });
 
-test("a position outside the canvas, or on an empty one, is no position", () => {
+test("a position outside the canvas, or on one that shows nothing, is no position", () => {
   const { send, frame, canvas } = pointer();
   for (const [x, y] of [[9, 100], [1290, 100], [100, 19], [100, 740]]) {
     send("pointermove", 100, 100);
@@ -77,7 +77,7 @@ test("a position outside the canvas, or on an empty one, is no position", () => 
   }
   send("pointermove", 100, 100);
   frame();
-  Object.assign(canvas, { width: 0, height: 0, box: { left: 0, top: 0, width: 0, height: 0 } });
+  canvas.box = { left: 0, top: 0, width: 0, height: 0 };
   send("pointermove", 0, 0);
   assert.deepEqual(frame(), ["leave"]);
   send("pointerdown", 0, 0);

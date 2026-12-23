@@ -17,7 +17,18 @@ export class FakeElement extends EventTarget {
 export class FakeResizeObserver {
   static active = new Set();
 
-  observe() {
+  constructor(callback) {
+    this.callback = callback;
+  }
+
+  static report(canvas, width, height) {
+    const box = [{ inlineSize: width, blockSize: height }];
+    const watching = [...FakeResizeObserver.active].filter((observer) => observer.canvas === canvas);
+    for (const { callback } of watching) callback([{ devicePixelContentBoxSize: box, contentBoxSize: box }]);
+  }
+
+  observe(canvas) {
+    this.canvas = canvas;
     FakeResizeObserver.active.add(this);
   }
 

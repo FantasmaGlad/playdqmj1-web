@@ -17,6 +17,10 @@ export function surfaceSize(devicePixels: BoxSize | undefined, css: BoxSize | un
   return { width: Math.round(css.inlineSize * dpr), height: Math.round(css.blockSize * dpr), dpr };
 }
 
+function hasPixels({ width, height }: SurfaceSize): boolean {
+  return width > 0 && height > 0;
+}
+
 export class CanvasSizer {
   private pending: SurfaceSize | null;
   private readonly observer: ResizeObserver;
@@ -38,7 +42,7 @@ export class CanvasSizer {
   take(): SurfaceSize | null {
     const size = this.pending;
     this.pending = null;
-    if (size && (this.canvas.width !== size.width || this.canvas.height !== size.height)) {
+    if (size && hasPixels(size) && (this.canvas.width !== size.width || this.canvas.height !== size.height)) {
       this.canvas.width = size.width;
       this.canvas.height = size.height;
     }
