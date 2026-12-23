@@ -9,16 +9,6 @@
 
 No game data is part of the release.
 
-## Update
-
-On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server):
-
-```bash
-playdqmj1-install web @VERSION@
-```
-
-`playdqmj1-install --rollback web` returns to the former version.
-
 ## Verification
 
 ```bash
