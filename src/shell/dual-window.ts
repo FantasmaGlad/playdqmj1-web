@@ -1,3 +1,4 @@
+import { keepWheel } from "./pointer.js";
 import { describe } from "./rom-protocol.js";
 import type { ShellText } from "../locales/text.ts";
 import type { CausedMessage } from "./status-view.js";
@@ -90,6 +91,7 @@ export class DualWindow {
     page.documentElement.lang = this.opener.document.documentElement.lang;
     page.title = this.text.bottom_window;
     canvas.ariaLabel = this.text.bottom_screen;
+    keepWheel(canvas);
     const sizer = new CanvasSizer(canvas, popup);
     sizer.take();
     try {

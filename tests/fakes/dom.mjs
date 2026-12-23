@@ -4,8 +4,10 @@ export class FakeElement extends EventTarget {
   files = [];
 
   getBoundingClientRect() {
-    return { width: 10, height: 10 };
+    return { left: 0, top: 0, width: 10, height: 10 };
   }
+
+  setPointerCapture() {}
 
   click() {
     this.dispatchEvent(new Event("click"));

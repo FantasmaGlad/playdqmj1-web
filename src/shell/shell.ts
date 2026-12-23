@@ -15,6 +15,7 @@ import {
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
+import { PointerInput, type PointerTarget } from "./pointer.js";
 import type { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import type { SettingsStore } from "./settings-store.js";
@@ -37,10 +38,11 @@ export interface ShellParts {
   chooseRom(): void;
 }
 
-export class Shell implements KeyTarget, BridgeHost {
+export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   private readonly session: PlayDqmj1Session;
   private readonly status: StatusView;
   private readonly sizer: CanvasSizer;
+  private readonly pointer: PointerInput;
   private readonly dual: DualWindow;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
@@ -55,6 +57,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.session = parts.session;
     this.status = parts.status;
     this.sizer = new CanvasSizer(parts.canvas, view);
+    this.pointer = new PointerInput(parts.canvas, view.document, this);
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => void this.setSetting("display_mode", SINGLE),
@@ -95,10 +98,7 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   keyDown(code: string, repeat: boolean, command: boolean, shift: boolean): boolean {
-    const json = this.session.key_down(code, repeat, command, shift);
-    if (json === undefined) return false;
-    this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
-    return true;
+    return this.answer(this.session.key_down(code, repeat, command, shift));
   }
 
   keyUp(code: string): void {
@@ -111,6 +111,22 @@ export class Shell implements KeyTarget, BridgeHost {
 
   capturesKeys(): boolean {
     return this.session.is_menu_open();
+  }
+
+  takesPointer(): boolean {
+    return !this.engineStopped && this.session.is_menu_open();
+  }
+
+  pointerMove(x: number, y: number): void {
+    this.session.pointer_move(x, y);
+  }
+
+  pointerLeave(): void {
+    this.session.pointer_leave();
+  }
+
+  pointerDown(): void {
+    this.answer(this.session.pointer_down());
   }
 
   gesture(): void {
@@ -147,6 +163,7 @@ export class Shell implements KeyTarget, BridgeHost {
   private frame(dt: number): void {
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
+    this.pointer.frame();
     this.dual.frame();
     this.audio.pump();
     this.session.tick_frame(dt);
@@ -158,6 +175,12 @@ export class Shell implements KeyTarget, BridgeHost {
     this.engineStopped = true;
     this.parts.loader.engineLost();
     this.status.fail("engine", "engine_stopped", { cause: describe(error) });
+  }
+
+  private answer(json: string | undefined): boolean {
+    if (json === undefined) return false;
+    this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
+    return true;
   }
 
   private handle(event: UiEvent): void {
