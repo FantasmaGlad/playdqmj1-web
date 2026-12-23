@@ -33,7 +33,6 @@ type EngineState = "starting" | "running" | "stopped";
 
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
-  readonly canvas: HTMLCanvasElement;
   readonly status: StatusView;
   readonly loader: RomLoader;
   readonly validator: ContractValidator;
@@ -47,7 +46,6 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   private readonly session: PlayDqmj1Session;
   private readonly status: StatusView;
   private readonly picture: PictureWatch;
-  private canvas: HTMLCanvasElement;
   private sizer: CanvasSizer;
   private pointer: PointerInput;
   private readonly dual: DualWindow;
@@ -59,13 +57,13 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
 
   constructor(
     private readonly parts: ShellParts,
+    private canvas: HTMLCanvasElement,
     private readonly view: Window & typeof globalThis,
   ) {
     this.session = parts.session;
     this.status = parts.status;
-    this.canvas = parts.canvas;
-    this.sizer = new CanvasSizer(this.canvas, view);
-    this.pointer = new PointerInput(this.canvas, view.document, this);
+    this.sizer = new CanvasSizer(canvas, view);
+    this.pointer = new PointerInput(canvas, view.document, this);
     this.picture = new PictureWatch({
       lost: () => this.status.fail("picture", "picture_lost"),
       stalled: () => this.renewSpareCanvas(),
@@ -180,7 +178,10 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   }
 
   private frame(dt: number, isShown: boolean): void {
-    if (this.session.wants_canvas()) this.replaceCanvas();
+    if (this.session.wants_canvas()) {
+      this.replaceCanvas();
+      this.picture.restart();
+    }
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     this.pointer.frame();
@@ -213,6 +214,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.canvas = worn.cloneNode() as HTMLCanvasElement;
     worn.replaceWith(this.canvas);
     this.sizer.disconnect();
+    this.pointer.disconnect();
     this.sizer = new CanvasSizer(this.canvas, this.view);
     this.pointer = new PointerInput(this.canvas, this.view.document, this);
     this.backend = SPARE_BACKEND;

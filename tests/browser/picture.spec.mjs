@@ -162,6 +162,28 @@ test("a WebGL context that the browser does not restore is replaced at each loss
   }
 });
 
+test("a replaced canvas is freed", async ({ game, page, rom }) => {
+  await page.addInitScript(() => { GPU.prototype.requestAdapter = async () => null; });
+  await play(game, rom);
+  await backend(game).toBe("webgl2");
+  await page.evaluate(() => { window.canvases = [new WeakRef(document.getElementById("screen"))]; });
+  for (let loss = 1; loss <= 3; loss += 1) {
+    await page.evaluate(() => document.getElementById("screen").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await expect.poll(() => page.evaluate(() => {
+      const canvas = document.getElementById("screen");
+      if (canvas === window.canvases.at(-1).deref()) return 0;
+      return window.canvases.push(new WeakRef(canvas));
+    })).toBe(loss + 1);
+    await backend(game).toBe("webgl2");
+    await expect(game.panel).toBeHidden();
+    await game.advances();
+  }
+  await expect.poll(async () => {
+    await page.requestGC();
+    return page.evaluate(() => window.canvases.filter((canvas) => canvas.deref()).length);
+  }).toBe(1);
+});
+
 for (const [path, message, reload] of [
   ["/", LOST, "Reload"],
   ["/fr/", "Le navigateur a perdu le processeur graphique", "Recharger"],
