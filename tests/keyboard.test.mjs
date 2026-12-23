@@ -55,7 +55,9 @@ test("the browser keeps its shortcuts, except those that the engine takes", () =
     assert.deepEqual(send("keydown", "KeyO", { [modifier]: true }), { calls: ["gesture", "down command KeyO"], prevented: true });
     assert.deepEqual(send("keydown", "KeyR", { [modifier]: true }), { calls: ["gesture", "down command KeyR"], prevented: false });
   }
-  assert.deepEqual(send("keydown", "KeyO", { ctrlKey: true, altKey: true }), { calls: ["gesture"], prevented: false });
+  for (const more of ["altKey", "shiftKey"]) {
+    assert.deepEqual(send("keydown", "KeyO", { ctrlKey: true, [more]: true }), { calls: ["gesture"], prevented: false });
+  }
   assert.equal(send("keydown", "KeyR").prevented, true);
 });
 

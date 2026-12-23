@@ -62,6 +62,19 @@ test("the engine without a display follows the contract", { skip }, async () => 
   assert.equal(session.is_menu_open(), true);
 });
 
+test("both Enter keys choose the same entries of the menu", { skip }, async () => {
+  for (const code of ["Enter", "NumpadEnter"]) {
+    const { session, validator } = await openEngine();
+    session.key_down("Escape", false, false);
+    const events = Array.from({ length: 10 }, () => {
+      session.key_down("ArrowDown", false, false);
+      return session.key_down(code, false, false);
+    });
+    const opened = events.filter((json) => json !== undefined && validator.parse("ui_event", json).event === "open_rom");
+    assert.notEqual(opened.length, 0, code);
+  }
+});
+
 test("a new audio output receives the quality and the volume again", { skip }, async () => {
   const { session } = await openEngine();
   assert.equal(session.set_setting("master_volume", "35"), true);

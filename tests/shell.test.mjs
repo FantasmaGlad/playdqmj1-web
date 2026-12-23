@@ -132,7 +132,7 @@ test("surfaces use device pixels when the browser reports them", () => {
 });
 
 test("only engine keys are forwarded", () => {
-  for (const code of ["Escape", "F3", "Enter", "ArrowUp", "ArrowRight", "KeyC", "KeyP"]) assert.equal(isEngineKey(code), true);
+  for (const code of ["Escape", "F3", "Enter", "NumpadEnter", "ArrowUp", "ArrowRight", "KeyC", "KeyP"]) assert.equal(isEngineKey(code), true);
   for (const code of ["F5", "Tab", "Digit1", "Space", "ShiftLeft", "KeyCC", "arrowup"]) assert.equal(isEngineKey(code), false);
 });
 
