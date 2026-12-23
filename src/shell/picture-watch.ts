@@ -4,11 +4,13 @@ const LONGEST_STEP_MS = 1_000;
 
 export interface PictureEvents {
   lost(): void;
+  stalled(): void;
   returned(): void;
 }
 
 export class PictureWatch {
   private missingMs = 0;
+  private stallMs = LONGEST_GAP_MS;
   private steadyMs = 0;
   private isTold = false;
 
@@ -24,6 +26,7 @@ export class PictureWatch {
     this.steadyMs += step;
     if (this.steadyMs < STEADY_MS) return;
     this.missingMs = 0;
+    this.stallMs = LONGEST_GAP_MS;
     if (!this.isTold) return;
     this.isTold = false;
     this.events.returned();
@@ -32,8 +35,10 @@ export class PictureWatch {
   private miss(step: number): void {
     this.steadyMs = 0;
     this.missingMs += step;
-    if (this.isTold || this.missingMs < LONGEST_GAP_MS) return;
+    if (this.missingMs < this.stallMs) return;
+    this.stallMs *= 2;
+    if (!this.isTold) this.events.lost();
     this.isTold = true;
-    this.events.lost();
+    this.events.stalled();
   }
 }

@@ -68,6 +68,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.pointer = new PointerInput(this.canvas, view.document, this);
     this.picture = new PictureWatch({
       lost: () => this.status.fail("picture", "picture_lost"),
+      stalled: () => this.renewSpareCanvas(),
       returned: () => this.status.resolve("picture"),
     });
     this.dual = new DualWindow(this.session, view, {
@@ -195,6 +196,10 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     const hasPicture = this.session.has_picture();
     if (!isShown && !hasPicture) this.releaseCanvas();
     this.picture.follow(dt, hasPicture);
+  }
+
+  private renewSpareCanvas(): void {
+    if (this.backend === SPARE_BACKEND) this.replaceCanvas();
   }
 
   private releaseCanvas(): void {
