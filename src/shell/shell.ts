@@ -122,7 +122,7 @@ export class Shell implements KeyTarget, BridgeHost {
 
   setSetting(setting: SettingId, value: string): boolean {
     const applied = this.applySetting(setting, value);
-    if (applied) this.parts.settings.write(this.session.preferences());
+    if (applied) this.parts.settings.write(setting, this.session.preferences());
     return applied;
   }
 
@@ -166,10 +166,13 @@ export class Shell implements KeyTarget, BridgeHost {
       return;
     }
     if (event.setting === "display_mode") {
-      if (event.value !== DUAL || this.openDual()) this.displayChanged();
-      else this.session.set_setting("display_mode", this.displayMode);
+      if (event.value === DUAL && !this.openDual()) {
+        this.session.set_setting("display_mode", this.displayMode);
+        return;
+      }
+      this.displayChanged();
     }
-    this.parts.settings.write(this.session.preferences());
+    this.parts.settings.write(event.setting, this.session.preferences());
   }
 
   private chooseRom(): void {

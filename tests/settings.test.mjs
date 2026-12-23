@@ -51,6 +51,22 @@ test("a storage that the browser denies never stops the page", () => {
   assert.deepEqual(said, ["Stored settings ignored: SecurityError: denied", "Settings not stored: SecurityError: denied"]);
 });
 
+test("a change leaves what another tab stored", async () => {
+  const { shell, start, storage } = mountShell(cached);
+  await start();
+  storage.settings = "quality_preset=high\nmaster_volume=0\nunknown=1\n";
+  assert.equal(shell.setSetting("master_volume", "50"), true);
+  assert.equal(storage.settings, "display_mode=adaptive\nquality_preset=high\nvsync_mode=auto\nmaster_volume=50\n");
+});
+
+test("stored text that the engine would refuse for its size is replaced", async () => {
+  const { session, shell, start, storage } = mountShell(cached);
+  await start();
+  storage.settings = `quality_preset=${"x".repeat(4 << 10)}\n`;
+  assert.equal(shell.setSetting("master_volume", "50"), true);
+  assert.equal(storage.settings, session.preferences());
+});
+
 test("a stored Dual Window opens at the first gesture, once", async () => {
   const { view, shell, start, dom } = mountShell(cached, DUAL);
   await start();
@@ -65,13 +81,22 @@ test("a stored Dual Window opens at the first gesture, once", async () => {
 });
 
 test("a stored Dual Window that the browser blocks is explained once and stays stored", async () => {
-  const { view, shell, start, storage, dom } = mountShell(cached, DUAL);
+  const { view, session, shell, start, storage, dom } = mountShell(cached, DUAL);
   await start();
   view.frame(16);
   view.dispatchEvent(new Event("pointerup"));
   assert.match(dom.notice.textContent, /pop-ups/);
   assert.equal(shell.settings().display_mode, "adaptive");
   assert.equal(storage.settings, DUAL);
+  shell.setSetting("master_volume", "50");
+  session.key_down = () => {
+    session.set_setting("display_mode", "dual_window");
+    return JSON.stringify({ event: "setting_changed", setting: "display_mode", value: "dual_window" });
+  };
+  shell.keyDown("ArrowRight", false, false);
+  assert.equal(shell.settings().display_mode, "adaptive");
+  assert.match(storage.settings, /^display_mode=dual_window$/m);
+  assert.match(storage.settings, /^master_volume=50$/m);
   view.popup = new FakePopup();
   view.dispatchEvent(new Event("pointerup"));
   assert.equal(shell.settings().display_mode, "adaptive");

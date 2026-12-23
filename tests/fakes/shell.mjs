@@ -51,6 +51,10 @@ export class FakeStorage {
   get settings() {
     return this.getItem(SETTINGS_KEY);
   }
+
+  set settings(text) {
+    this.setItem(SETTINGS_KEY, text);
+  }
 }
 
 const sha256 = "ab".repeat(32);
