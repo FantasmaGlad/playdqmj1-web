@@ -11,10 +11,10 @@ export interface BoxSize {
 
 export function surfaceSize(devicePixels: BoxSize | undefined, css: BoxSize | undefined, dpr: number): SurfaceSize | null {
   if (devicePixels) {
-    return { width: Math.max(1, Math.round(devicePixels.inlineSize)), height: Math.max(1, Math.round(devicePixels.blockSize)), dpr };
+    return { width: Math.round(devicePixels.inlineSize), height: Math.round(devicePixels.blockSize), dpr };
   }
   if (!css) return null;
-  return { width: Math.max(1, Math.round(css.inlineSize * dpr)), height: Math.max(1, Math.round(css.blockSize * dpr)), dpr };
+  return { width: Math.round(css.inlineSize * dpr), height: Math.round(css.blockSize * dpr), dpr };
 }
 
 export class CanvasSizer {

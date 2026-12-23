@@ -132,7 +132,8 @@ test("the worklet text decoder follows UTF-8 and replaces malformed sequences", 
 test("surfaces use device pixels when the browser reports them", () => {
   assert.deepEqual(surfaceSize({ inlineSize: 1261, blockSize: 804 }, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
   assert.deepEqual(surfaceSize(undefined, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
-  assert.deepEqual(surfaceSize(undefined, { inlineSize: 0, blockSize: 0 }, 2), { width: 1, height: 1, dpr: 2 });
+  assert.deepEqual(surfaceSize(undefined, { inlineSize: 0, blockSize: 0 }, 2), { width: 0, height: 0, dpr: 2 });
+  assert.deepEqual(surfaceSize({ inlineSize: 1280, blockSize: 0 }, { inlineSize: 640, blockSize: 0 }, 2), { width: 1280, height: 0, dpr: 2 });
   assert.equal(surfaceSize(undefined, undefined, 1), null);
 });
 
