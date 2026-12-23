@@ -71,6 +71,15 @@ test("a browser that calls no frame for a second is followed by a timer until it
   assert.deepEqual(frames, [16, [984], [100], 16]);
 });
 
+test("a browser frame older than the timer adds no time", () => {
+  const { view, frames, loop } = run();
+  loop.start();
+  view.silence(1_600);
+  view.frame(1_584);
+  view.frame(1_616);
+  assert.deepEqual(frames, [[1_500], 0, 16]);
+});
+
 test("a hidden page is not followed by the timer, nor right after it is shown", () => {
   const { view, frames, loop, hide } = run();
   loop.start();

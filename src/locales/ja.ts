@@ -87,6 +87,7 @@ export const JA: Locale = {
     dual_blocked: "2 ウィンドウ表示を使うには、このサイトのポップアップを許可してください",
     dual_no_canvas: "2 つ目のウィンドウに下画面の描画領域がありません",
     dual_surface_failed: "2 つ目のウィンドウの描画領域でエラーが発生しました：{cause}",
+    dual_lost: "下画面のウィンドウを表示できなくなったため、ひとつのウィンドウに戻しました",
     audio_unavailable: "音声を利用できません：{cause}",
     audio_report_rejected: "エンジンが音声の報告を受け付けませんでした",
   },

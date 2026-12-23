@@ -39,7 +39,7 @@ export class FrameLoop {
 
   private step(now: number, isShown: boolean): void {
     const dt = this.last === null ? null : Math.max(0, now - this.last);
-    this.last = this.view.document.hidden ? null : now;
+    this.last = this.view.document.hidden ? null : Math.max(now, this.last ?? now);
     try {
       if (dt !== null) this.frame(dt, isShown);
     } catch (error) {

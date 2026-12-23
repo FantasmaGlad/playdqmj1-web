@@ -67,8 +67,8 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.sizer = new CanvasSizer(this.canvas, view);
     this.pointer = new PointerInput(this.canvas, view.document, this);
     this.picture = new PictureWatch({
-      lost: () => this.status.fail("gpu", "picture_lost"),
-      returned: () => this.status.resolve("gpu"),
+      lost: () => this.status.fail("picture", "picture_lost"),
+      returned: () => this.status.resolve("picture"),
     });
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
@@ -187,14 +187,14 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.audio.pump();
     this.session.tick_frame(dt);
     if (this.backend !== null) this.followPicture(dt, isShown);
-    this.parts.settings.follow(this.session.preferences());
+    if (this.parts.settings.follow(this.session.preferences())) this.followDisplay();
     this.status.play(this.session.is_rom_ready());
   }
 
   private followPicture(dt: number, isShown: boolean): void {
     const hasPicture = this.session.has_picture();
     if (!isShown && !hasPicture) this.releaseCanvas();
-    this.picture.follow(dt, isShown && hasPicture);
+    this.picture.follow(dt, hasPicture);
   }
 
   private releaseCanvas(): void {
@@ -211,14 +211,20 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.sizer = new CanvasSizer(this.canvas, this.view);
     this.pointer = new PointerInput(this.canvas, this.view.document, this);
     this.backend = SPARE_BACKEND;
-    if (this.displayMode === DUAL) this.leaveDual(SPARE_BACKEND);
+    if (this.displayMode === DUAL) this.leaveDual();
     this.session.replace_canvas(this.canvas);
   }
 
-  private leaveDual(backend: GpuSummary["backend"]): void {
+  private leaveDual(): void {
     this.showSingle();
     this.dual.close();
-    this.status.fail("display", "dual_needs_webgpu", { backend });
+    this.refuseDual();
+  }
+
+  private followDisplay(): void {
+    if (this.displayMode !== DUAL || this.settings().display_mode === DUAL) return;
+    this.displayChanged();
+    this.status.fail("display", "dual_lost");
   }
 
   private stopped(error: unknown): void {
@@ -265,9 +271,13 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
 
   private openDual(): boolean {
     if (this.backend === DUAL_BACKEND) return this.dual.open();
+    this.refuseDual();
+    return false;
+  }
+
+  private refuseDual(): void {
     if (this.backend === null) this.status.fail("display", "dual_needs_gpu");
     else this.status.fail("display", "dual_needs_webgpu", { backend: this.backend });
-    return false;
   }
 
   private showSingle(): void {

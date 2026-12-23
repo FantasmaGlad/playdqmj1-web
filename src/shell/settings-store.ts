@@ -31,8 +31,8 @@ export class SettingsStore {
     this.known = preferences;
   }
 
-  follow(preferences: string, chosen?: SettingId): void {
-    if (preferences === this.known && chosen === undefined) return;
+  follow(preferences: string, chosen?: SettingId): boolean {
+    if (preferences === this.known && chosen === undefined) return false;
     const known = settingsOf(this.known);
     this.known = preferences;
     try {
@@ -47,5 +47,6 @@ export class SettingsStore {
     } catch (error) {
       this.log(`Settings not stored: ${describe(error)}`);
     }
+    return true;
   }
 }

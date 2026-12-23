@@ -84,6 +84,7 @@ export const EN = {
     dual_blocked: "Dual Window needs pop-ups to be allowed for this site",
     dual_no_canvas: "Dual Window page has no bottom screen canvas",
     dual_surface_failed: "Dual Window surface failed: {cause}",
+    dual_lost: "The bottom window lost its picture, so the game is back in one window",
     audio_unavailable: "Audio unavailable: {cause}",
     audio_report_rejected: "Audio report rejected by the engine",
   },

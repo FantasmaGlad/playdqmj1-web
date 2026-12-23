@@ -123,6 +123,31 @@ test("a canvas that opens late plays on WebGL when the browser calls no frame me
   await draws(game);
 });
 
+test("a page that the browser stops drawing never accuses the graphics device", async ({ game, page, rom }) => {
+  await recordDevices(page, "steady");
+  await page.addInitScript(() => {
+    const { requestAnimationFrame } = window;
+    const waiting = [];
+    window.requestAnimationFrame = (callback) => (window.isPaused ? waiting.push(callback) : requestAnimationFrame.call(window, callback));
+    window.resume = () => {
+      window.isPaused = false;
+      for (const callback of waiting) requestAnimationFrame.call(window, callback);
+    };
+    window.told = [];
+    addEventListener("DOMContentLoaded", () => {
+      const error = document.getElementById("error");
+      new MutationObserver(() => window.told.push(error.textContent)).observe(error, { childList: true });
+    });
+  });
+  await play(game, rom);
+  const before = (await game.snapshot()).frame_index;
+  await page.evaluate(() => { window.isPaused = true; });
+  await expect.poll(async () => (await game.snapshot()).frame_index, { timeout: 10_000 }).toBeGreaterThan(before + 45);
+  await page.evaluate(() => window.resume());
+  await draws(game);
+  expect(await page.evaluate(() => [window.told, window.devices.length])).toEqual([[], 1]);
+});
+
 test("a WebGL context that the browser does not restore is replaced", async ({ game, page, rom }) => {
   await page.addInitScript(() => { GPU.prototype.requestAdapter = async () => null; });
   await play(game, rom);

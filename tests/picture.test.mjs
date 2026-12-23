@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { PictureWatch } from "../build/js/shell/picture-watch.js";
 import { FakePopup } from "./fakes/dom.mjs";
-import { cached, mountShell } from "./fakes/shell.mjs";
+import { cached, empty, mountShell } from "./fakes/shell.mjs";
 
 const FRAME_MS = 16;
 const LOST = /^The browser lost the graphics device/;
@@ -17,8 +17,8 @@ function watch() {
   return { told, picture, follow };
 }
 
-async function play(settings = null) {
-  const mounted = mountShell(cached, settings);
+async function play(settings = null, answer = cached) {
+  const mounted = mountShell(answer, settings);
   await mounted.start();
   let now = performance.now();
   const run = (ms) => {
@@ -75,12 +75,40 @@ test("a game without a picture says so over the game with a reload, until the pi
   assert.deepEqual([dom.panel.hidden, dom.error.textContent, dom.reload.hidden], [true, "", true]);
 });
 
-test("a browser that stops calling frames is told even when the engine has a picture", async () => {
+test("a browser that stops calling frames is not told as a loss while the engine has a picture", async () => {
   const { view, session, dom } = await play();
   const start = performance.now();
-  for (let past = 1_100; past < 5_000; past += 100) view.silence(start + past);
+  for (let past = 1_100; past < 8_000; past += 100) view.silence(start + past);
   assert.notEqual(session.frames.length, 1);
+  assert.deepEqual([dom.panel.hidden, dom.error.textContent], [true, ""]);
+  session.picture = "returning";
+  for (let past = 8_000; past < 12_000; past += 100) view.silence(start + past);
   assert.match(dom.error.textContent, LOST);
+});
+
+test("the prompt for a ROM stays beside a lost picture and after its return", async () => {
+  const { session, dom, run } = await play(null, empty);
+  assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+  session.picture = "returning";
+  run(4_000);
+  assert.match(dom.error.textContent, LOST);
+  assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+  session.picture = "shown";
+  run(1_100);
+  assert.deepEqual([dom.error.textContent, dom.panel.hidden], ["", false]);
+  assert.match(dom.status.textContent, /^Open a Dragon Quest/);
+});
+
+test("an engine that leaves its bottom window closes it and says why", async () => {
+  const { view, session, storage, dom, shell, run } = await play();
+  view.popup = new FakePopup();
+  assert.equal(shell.setSetting("display_mode", "dual_window"), true);
+  run(FRAME_MS);
+  session.set_setting("display_mode", "adaptive");
+  run(FRAME_MS);
+  assert.equal(view.popup.closed, true);
+  assert.equal(dom.error.textContent, "The bottom window lost its picture, so the game is back in one window");
+  assert.match(storage.settings, /^display_mode=adaptive$/m);
 });
 
 test("the canvas is released once the browser calls no frame and the engine has no picture", async () => {

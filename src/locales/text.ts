@@ -28,6 +28,7 @@ export interface ShellText {
   readonly dual_blocked: string;
   readonly dual_no_canvas: string;
   readonly dual_surface_failed: string;
+  readonly dual_lost: string;
   readonly audio_unavailable: string;
   readonly audio_report_rejected: string;
 }

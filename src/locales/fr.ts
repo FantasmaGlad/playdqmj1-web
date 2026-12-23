@@ -84,6 +84,7 @@ export const FR: Locale = {
     dual_blocked: "La double fenêtre demande d’autoriser les fenêtres surgissantes pour ce site",
     dual_no_canvas: "La seconde fenêtre n’a pas de surface pour l’écran du bas",
     dual_surface_failed: "La surface de la seconde fenêtre a échoué : {cause}",
+    dual_lost: "La fenêtre du bas a perdu son image, le jeu revient donc à une seule fenêtre",
     audio_unavailable: "Son indisponible : {cause}",
     audio_report_rejected: "Le moteur a refusé le relevé audio",
   },
