@@ -11,6 +11,8 @@ function settingsOf(preferences: string): Map<string, string> {
 }
 
 export class SettingsStore {
+  private known = "";
+
   constructor(
     private readonly storage: () => Storage,
     private readonly log: (message: string) => void,
@@ -25,13 +27,22 @@ export class SettingsStore {
     }
   }
 
-  write(chosen: SettingId, preferences: string): void {
+  adopt(preferences: string): void {
+    this.known = preferences;
+  }
+
+  follow(preferences: string, chosen?: SettingId): void {
+    if (preferences === this.known && chosen === undefined) return;
+    const known = settingsOf(this.known);
+    this.known = preferences;
     try {
       const storage = this.storage();
-      const stored = storage.getItem(SETTINGS_KEY) ?? "";
-      const kept = settingsOf(stored.length <= MAX_PREFERENCES_BYTES ? stored : "");
-      kept.delete(chosen);
-      const lines = Array.from(settingsOf(preferences), ([id, line]) => `${kept.get(id) ?? line}\n`);
+      const text = storage.getItem(SETTINGS_KEY) ?? "";
+      const stored = settingsOf(text.length <= MAX_PREFERENCES_BYTES ? text : "");
+      const lines = Array.from(settingsOf(preferences), ([id, line]) => {
+        const changed = id === chosen || known.get(id) !== line;
+        return `${changed ? line : (stored.get(id) ?? line)}\n`;
+      });
       storage.setItem(SETTINGS_KEY, lines.join(""));
     } catch (error) {
       this.log(`Settings not stored: ${describe(error)}`);

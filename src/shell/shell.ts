@@ -67,6 +67,7 @@ export class Shell implements KeyTarget, BridgeHost {
       log: (message) => view.console.warn(message),
     }, answersLatency(view.navigator));
     this.session.restore_preferences(parts.settings.read());
+    parts.settings.adopt(this.session.preferences());
     this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
   }
@@ -129,7 +130,7 @@ export class Shell implements KeyTarget, BridgeHost {
 
   setSetting(setting: SettingId, value: string): boolean {
     const applied = this.applySetting(setting, value);
-    if (applied) this.parts.settings.write(setting, this.session.preferences());
+    if (applied) this.parts.settings.follow(this.session.preferences(), setting);
     return applied;
   }
 
@@ -152,6 +153,7 @@ export class Shell implements KeyTarget, BridgeHost {
     this.audio.pump();
     this.session.tick_frame(dt, this.lastCpuMs);
     this.lastCpuMs = performance.now() - start;
+    this.parts.settings.follow(this.session.preferences());
     this.status.play(this.session.is_rom_ready());
   }
 
@@ -180,7 +182,7 @@ export class Shell implements KeyTarget, BridgeHost {
       }
       this.displayChanged();
     }
-    this.parts.settings.write(event.setting, this.session.preferences());
+    this.parts.settings.follow(this.session.preferences(), event.setting);
   }
 
   private chooseRom(): void {
@@ -200,6 +202,7 @@ export class Shell implements KeyTarget, BridgeHost {
 
   private showSingle(): void {
     this.session.set_setting("display_mode", SINGLE);
+    this.parts.settings.adopt(this.session.preferences());
     this.displayMode = SINGLE;
   }
 

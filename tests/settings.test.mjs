@@ -47,7 +47,8 @@ test("a storage that the browser denies never stops the page", () => {
   const said = [];
   const denied = new SettingsStore(() => { throw new DOMException("denied", "SecurityError"); }, (message) => said.push(message));
   assert.equal(denied.read(), "");
-  denied.write("quality_preset=high\n");
+  denied.follow("quality_preset=high\n");
+  denied.follow("quality_preset=high\n");
   assert.deepEqual(said, ["Stored settings ignored: SecurityError: denied", "Settings not stored: SecurityError: denied"]);
 });
 
@@ -57,6 +58,28 @@ test("a change leaves what another tab stored", async () => {
   storage.settings = "quality_preset=high\nmaster_volume=0\nunknown=1\n";
   assert.equal(shell.setSetting("master_volume", "50"), true);
   assert.equal(storage.settings, "display_mode=adaptive\nquality_preset=high\nvsync_mode=auto\nmaster_volume=50\n");
+});
+
+test("a value that the engine takes back by itself is stored without the others", async () => {
+  const { view, session, shell, start, storage } = mountShell(cached);
+  await start();
+  view.frame(16);
+  assert.equal(storage.settings, null);
+  shell.setSetting("quality_preset", "classic");
+  storage.settings = storage.settings.replace("master_volume=100", "master_volume=0");
+  session.tick_frame = () => session.set_setting("quality_preset", "high");
+  view.frame(32);
+  assert.equal(storage.settings, "display_mode=adaptive\nquality_preset=high\nvsync_mode=auto\nmaster_volume=0\n");
+});
+
+test("a choice equal to the value in use replaces another one that was stored", async () => {
+  const { canvas, view, shell, start, storage } = mountShell(cached, DUAL);
+  await start();
+  canvas.dispatchEvent(new Event("pointerup"));
+  view.frame(16);
+  assert.match(storage.settings, /^display_mode=dual_window$/m);
+  assert.equal(shell.setSetting("display_mode", "adaptive"), true);
+  assert.match(storage.settings, /^display_mode=adaptive$/m);
 });
 
 test("stored text that the engine would refuse for its size is replaced", async () => {
