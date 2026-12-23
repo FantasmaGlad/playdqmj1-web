@@ -8,7 +8,7 @@ export type Card = { readonly title: string; readonly lines: readonly string[]; 
 type Style = { readonly font: Font; readonly size: number };
 
 export const SIZE = { width: 1280, height: 640 } as const;
-export const COLORS = { ground: [0x25, 0x76, 0xd8], text: [0xff, 0xff, 0xff] } as const;
+export const COLORS = { ground: [0x0b, 0x1f, 0x3a], text: [0xff, 0xff, 0xff] } as const;
 
 const COVER_CENTER = { x: 290, y: 320 };
 const TEXT = { left: 560, width: 680, title: 270, line: 354, step: 46, address: 74 };
