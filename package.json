@@ -1,11 +1,11 @@
 {
   "name": "playdqmj1-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "config": {
-    "client_revision": "e273d5bf0e71ee3e4fcea35105a7a47487b8713c",
+    "client_revision": "2b2ff3de512f76699510e3009039090b18a4a926",
     "node_version": "24.22.3"
   },
   "engines": {
