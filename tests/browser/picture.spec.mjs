@@ -1,9 +1,6 @@
 import { expect, GamePage, test } from "./support/fixtures.mjs";
+import { PLAIN_OPTIONS } from "./support/launch-options.mjs";
 
-const PLAIN_OPTIONS = {
-  chromium: { args: ["--enable-unsafe-webgpu", "--mute-audio"] },
-  firefox: { firefoxUserPrefs: { "dom.webgpu.enabled": false, "webgl.force-enabled": true, "media.volume_scale": "0.0" } },
-};
 const QUALITY = { x: 700, y: 224 };
 const LOST = "The browser lost the graphics device";
 
