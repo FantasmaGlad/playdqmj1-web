@@ -60,6 +60,8 @@ export const JA: Locale = {
     engine_start_failed: "エンジンを起動できませんでした：{cause}",
     engine_stopped: "エンジンが停止しました：{cause}",
     gpu_unavailable: "GPU を利用できません：{cause}",
+    picture_lost:
+      "ブラウザが GPU を使えなくなり、ゲームの画面を表示できません。画面が戻らない場合は、ページを再読み込みしてください。",
     prompt: "『ドラゴンクエストモンスターズ ジョーカー』の ROM を開いてください",
     reading: "ROM を読み込んでいます",
     indexing: "{game} を読み取っています（{files} ファイル）",

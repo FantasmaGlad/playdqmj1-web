@@ -57,6 +57,8 @@ export const EN = {
     engine_start_failed: "Engine failed to start: {cause}",
     engine_stopped: "Engine stopped: {cause}",
     gpu_unavailable: "GPU unavailable: {cause}",
+    picture_lost:
+      "The browser lost the graphics device, and the game has no picture. Reload the page if the picture does not come back.",
     prompt: "Open a Dragon Quest Monsters: Joker ROM to start",
     reading: "Reading ROM",
     indexing: "Indexing {game} ({files} files)",

@@ -57,6 +57,8 @@ export const FR: Locale = {
     engine_start_failed: "Le moteur n’a pas démarré : {cause}",
     engine_stopped: "Le moteur s’est arrêté : {cause}",
     gpu_unavailable: "Processeur graphique indisponible : {cause}",
+    picture_lost:
+      "Le navigateur a perdu le processeur graphique, et le jeu n’a plus d’image. Rechargez la page si l’image ne revient pas.",
     prompt: "Ouvrez une ROM de Dragon Quest Monsters: Joker pour commencer",
     reading: "Lecture de la ROM",
     indexing: "Lecture de {game} ({files} fichiers)",

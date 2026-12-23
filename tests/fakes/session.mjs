@@ -10,6 +10,8 @@ export class FakeSession {
   generation = 0;
   frames = [];
   secondary = [];
+  canvases = [];
+  picture = "shown";
   secondarySize = null;
   settings = { display_mode: "adaptive", quality_preset: "ultra", vsync_mode: "auto", master_volume: "100" };
   gpu = async () => JSON.stringify({ backend: "webgpu", adapter: "" });
@@ -26,6 +28,19 @@ export class FakeSession {
 
   detach_secondary_canvas() {
     this.secondary.push(null);
+  }
+
+  has_picture() {
+    return this.picture === "shown";
+  }
+
+  wants_canvas() {
+    return this.picture === "canvas";
+  }
+
+  replace_canvas(canvas) {
+    this.canvases.push(canvas);
+    this.picture = "returning";
   }
 
   resize() {}
@@ -49,8 +64,10 @@ export class FakeSession {
     return this.is_menu_open() ? "menu" : "game";
   }
 
-  probe_gpu_for_canvas() {
-    return this.gpu();
+  async probe_gpu_for_canvas(canvas) {
+    const summary = await this.gpu();
+    canvas.getContext(JSON.parse(summary).backend);
+    return summary;
   }
 
   load_rom(bytes) {
