@@ -149,6 +149,26 @@ test("Escape before any other gesture leaves the stored bottom screen to the nex
   expect(await storedSettings(page)).toMatch(/^display_mode=dual_window$[^]*^master_volume=40$/m);
 });
 
+test("the keys that use the menu leave a stored bottom screen closed", async ({ game, page, rom }) => {
+  await page.addInitScript(() => {
+    window.openings = 0;
+    window.open = () => {
+      window.openings += 1;
+      return null;
+    };
+  });
+  const openings = () => page.evaluate(() => window.openings);
+  await visitAtRest(game, page, { [recordName(rom)]: rom });
+  await page.keyboard.press("Escape");
+  for (let row = 0; row < 7; row += 1) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await game.opensChooser();
+  await page.keyboard.press("Escape");
+  expect([await openings(), await displayMode(game)]).toEqual([0, "dual_window"]);
+  await page.keyboard.press("ArrowDown");
+  expect(await openings()).toBe(1);
+});
+
 test("the first click on the file choice or on a link does what it says before a stored bottom screen opens", async ({ game, page }) => {
   await visitAtRest(game, page);
   await page.locator(".file-btn").click();
