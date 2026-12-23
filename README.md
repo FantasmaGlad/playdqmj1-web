@@ -29,25 +29,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
 </p>
 
-## Install
-
-Each [release](https://github.com/FantasmaGlad/playdqmj1-web/releases) holds the site in one archive. Its notes give the commands that check the signature, the checksum and the provenance with the [release key](https://security.dqmj1.wiki). On a host set up by [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), run `playdqmj1-install web`.
-
-From source, with pnpm, Rust, the Node.js version and the [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) commit that `package.json` pins:
-
-```sh
-scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
-pnpm install --frozen-lockfile
-PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
-```
-
-Once the site is installed, `node scripts/announce.mjs` announces its addresses through IndexNow.
-
-No game data is included: players open their own ROM, which stays on their device.
-
-## Security
-
-Report a vulnerability privately: [security policy](docs/SECURITY.md).
+The page opens a ROM and shows its models, its music and its settings. No battle can be played yet. No game data is included: players open their own ROM, which stays on their device.
 
 ## Contributing
 
@@ -67,4 +49,4 @@ Read the [contributing guide](docs/CONTRIBUTING.md) and the [code of conduct](do
 
 ## License
 
-MIT: [LICENSE](LICENSE). It covers neither the cover art nor the game Dragon Quest Monsters: Joker: all rights to both belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and, for the music, SUGIYAMA KOBO. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.
+MIT: [LICENSE](LICENSE). It covers neither the cover art nor the game Dragon Quest Monsters: Joker: all rights to both, and to the music, belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and SUGIYAMA KOBO. PlayDQMJ1 is an unofficial fan project, not affiliated with SQUARE ENIX.

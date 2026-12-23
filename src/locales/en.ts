@@ -42,9 +42,9 @@ export const EN = {
   },
   replays: {
     title: "Replays | PlayDQMJ1",
-    description: "Recordings of public PlayDQMJ1 matches: players, league, number of turns and file to download.",
+    description: "Public recordings of PlayDQMJ1 matches. The server records none at present.",
     heading: "Replays",
-    lead: "Recordings of public matches.",
+    lead: "Public recordings of matches, when the server keeps them.",
   },
   status: {
     title: "Server status | PlayDQMJ1",

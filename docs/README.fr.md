@@ -29,25 +29,7 @@
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="Licence : MIT"></a>
 </p>
 
-## Installer
-
-Chaque [version](https://github.com/FantasmaGlad/playdqmj1-web/releases) contient le site en une archive. Ses notes donnent les commandes qui contrôlent la signature, la somme et la provenance avec la [clé des versions](https://security.dqmj1.wiki/fr/). Sur un hôte préparé par [playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server), lancez `playdqmj1-install web`.
-
-Depuis les sources, avec pnpm, Rust, la version de Node.js et le commit de [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) fixés par `package.json` :
-
-```sh
-scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
-pnpm install --frozen-lockfile
-PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
-```
-
-Une fois le site installé, `node scripts/announce.mjs` annonce ses adresses par IndexNow.
-
-Aucune donnée du jeu n'est incluse : chaque joueur ouvre sa propre ROM, qui reste sur son appareil.
-
-## Sécurité
-
-Signaler une faille en privé : [page de signalement](https://security.dqmj1.wiki/fr/).
+La page ouvre une ROM et montre ses modèles, sa musique et ses réglages. Aucun combat n'est encore jouable. Aucune donnée du jeu n'est incluse : chaque joueur ouvre sa propre ROM, qui reste sur son appareil.
 
 ## Contribuer
 
@@ -67,4 +49,4 @@ Lisez d'abord le [guide de contribution](CONTRIBUTING.md) et le [code de conduit
 
 ## Licence
 
-MIT : [LICENSE](../LICENSE). Elle ne couvre ni la jaquette, ni le jeu Dragon Quest Monsters: Joker : tous les droits sur les deux appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et, pour la musique, SUGIYAMA KOBO. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX.
+MIT : [LICENSE](../LICENSE). Elle ne couvre ni la jaquette, ni le jeu Dragon Quest Monsters: Joker : tous les droits sur les deux, et sur la musique, appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX.

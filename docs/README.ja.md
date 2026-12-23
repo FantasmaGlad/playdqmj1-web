@@ -29,25 +29,7 @@
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="ライセンス：MIT"></a>
 </p>
 
-## インストール
-
-各[リリース](https://github.com/FantasmaGlad/playdqmj1-web/releases)には、サイト全体が 1 つのアーカイブとして含まれています。[リリース鍵](https://security.dqmj1.wiki/ja/)で署名、チェックサム、来歴を確認するコマンドは、リリースノートにあります。[playdqmj1-server](https://github.com/FantasmaGlad/playdqmj1-server) で準備したサーバー機では、`playdqmj1-install web` を実行してください。
-
-ソースからビルドするには、pnpm と Rust のほか、`package.json` で固定された Node.js のバージョンと [playdqmj1-client](https://github.com/FantasmaGlad/playdqmj1-client) のコミットを使います。
-
-```sh
-scripts/build-wasm.sh ../playdqmj1-client /tmp/engine
-pnpm install --frozen-lockfile
-PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
-```
-
-サイトを設置したら、`node scripts/announce.mjs` で IndexNow にアドレスを通知します。
-
-ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
-
-## セキュリティ
-
-脆弱性は非公開で報告してください：[報告ページ](https://security.dqmj1.wiki/ja/)
+このページで ROM を開くと、モデルの表示、音楽の再生、設定ができます。バトルはまだ遊べません。ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
 
 ## 開発に参加する
 
@@ -67,4 +49,4 @@ PLAYDQMJ1_WASM_DIR=/tmp/engine pnpm run package
 
 ## ライセンス
 
-MIT：[LICENSE](../LICENSE)。パッケージ画像とゲーム『ドラゴンクエストモンスターズ ジョーカー』は、このライセンスの対象外です。その権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、および音楽については SUGIYAMA KOBO に帰属します。PlayDQMJ1 はファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。
+MIT：[LICENSE](../LICENSE)。パッケージ画像とゲーム『ドラゴンクエストモンスターズ ジョーカー』は、このライセンスの対象外です。その権利と音楽の権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、SUGIYAMA KOBO に帰属します。PlayDQMJ1 はファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。
