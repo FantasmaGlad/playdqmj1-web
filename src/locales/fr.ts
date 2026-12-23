@@ -42,9 +42,9 @@ export const FR: Locale = {
   },
   replays: {
     title: "Rediffusions | PlayDQMJ1",
-    description: "Enregistrements des matchs publics de PlayDQMJ1 : joueurs, ligue, nombre de tours et fichier à télécharger.",
+    description: "Enregistrements publics des matchs de PlayDQMJ1. Le serveur n’en garde aucun actuellement.",
     heading: "Rediffusions",
-    lead: "Enregistrements des matchs publics.",
+    lead: "Enregistrements publics des matchs, quand le serveur les garde.",
   },
   status: {
     title: "État du serveur | PlayDQMJ1",

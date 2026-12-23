@@ -43,10 +43,9 @@ export const JA: Locale = {
   },
   replays: {
     title: "リプレイ | PlayDQMJ1",
-    description:
-      "PlayDQMJ1 の公開対戦の記録です。プレイヤー、リーグ、ターン数を確認して、ファイルをダウンロードできます。",
+    description: "PlayDQMJ1 の公開対戦のリプレイを掲載するページです。現在、サーバーは対戦を記録していません。",
     heading: "リプレイ",
-    lead: "公開対戦の記録です。",
+    lead: "サーバーに記録がある場合に、公開対戦のリプレイを表示します。",
   },
   status: {
     title: "サーバーの稼働状況 | PlayDQMJ1",
