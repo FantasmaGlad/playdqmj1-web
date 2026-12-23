@@ -159,9 +159,8 @@ test("Escape before any other gesture leaves the stored bottom screen to the nex
 
 test("the first click on the file choice or on a link does what it says before a stored bottom screen opens", async ({ game, page }) => {
   await visitAtRest(game, page);
-  const chooser = page.waitForEvent("filechooser");
   await page.locator(".file-btn").click();
-  await chooser;
+  await game.opensChooser();
   expect(page.context().pages()).toHaveLength(1);
   const opened = page.waitForEvent("popup");
   await page.getByRole("link", { name: "Leaderboards" }).click();
@@ -211,17 +210,15 @@ test("a reloaded game takes back its bottom screen at the first gesture", async 
 });
 
 test("the engine opens the file chooser of the page from its shortcut and from its menu", async ({ game, page, rom }) => {
-  let choosers = 0;
-  page.on("filechooser", () => { choosers += 1; });
   await game.open();
   await game.choose(rom);
   await expect(game.panel).toBeHidden();
   await page.keyboard.press("Control+KeyO");
-  await expect.poll(() => choosers).toBe(1);
+  await game.opensChooser();
   await page.keyboard.press("Escape");
   for (let row = 0; row < 7; row += 1) await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect.poll(() => choosers).toBe(2);
+  await game.opensChooser(2);
 });
 
 test("Dual Window is refused on a WebGL display and the engine keeps running", async ({ game, page, rom }) => {

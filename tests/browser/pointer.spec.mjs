@@ -170,9 +170,8 @@ test("nothing reaches the engine from the pointer while its menu is closed", asy
 
 test("the menu opens the file chooser and the bottom screen under the mouse", async ({ game, page, rom }) => {
   await openMenu(game, rom);
-  const chooser = page.waitForEvent("filechooser");
   await page.mouse.click(VALUES_X, ROWS.rom);
-  await chooser;
+  await game.opensChooser();
   await page.mouse.click(390, ROWS.display_mode);
   await game.advances();
   const popup = page.waitForEvent("popup");
@@ -284,9 +283,8 @@ test.describe("on a touch screen", () => {
 
   test("a tap opens the file chooser and the bottom screen", async ({ game, page, rom }) => {
     await openMenu(game, rom);
-    const chooser = page.waitForEvent("filechooser");
     await page.touchscreen.tap(VALUES_X, ROWS.rom);
-    await chooser;
+    await game.opensChooser();
     await page.touchscreen.tap(390, ROWS.display_mode);
     await game.advances();
     const popup = page.waitForEvent("popup");
