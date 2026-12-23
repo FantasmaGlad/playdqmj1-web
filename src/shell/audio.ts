@@ -75,13 +75,16 @@ export class AudioOutput {
   }
 
   pump(): void {
-    if (!this.node) return;
     for (let message = this.sink.next_audio_command(); message; message = this.sink.next_audio_command()) {
-      const command: SynthCommand = { tag: message.tag(), payload: message.take_payload() };
+      if (this.node) this.send(this.node, message);
       message.free();
-      const { buffer } = command.payload;
-      this.node.port.postMessage(command, buffer instanceof ArrayBuffer ? [buffer] : []);
     }
+  }
+
+  private send(node: AudioWorkletNode, message: AudioMessage): void {
+    const command: SynthCommand = { tag: message.tag(), payload: message.take_payload() };
+    const { buffer } = command.payload;
+    node.port.postMessage(command, buffer instanceof ArrayBuffer ? [buffer] : []);
   }
 
   private load(): Promise<WebAssembly.Module> {

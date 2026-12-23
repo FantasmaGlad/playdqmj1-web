@@ -171,6 +171,18 @@ test("a processor error clears the report, names its cause and rebuilds the same
   assert.deepEqual(nodes[1].heard, [[3, [2]], [5, []], [2, [8, 7]], [4, [9]]]);
 });
 
+test("the engine is asked for its sounds before an output exists, which then receives them once", async (t) => {
+  const { audio, nodes, queue, command, gesture } = setup(t);
+  command(3, [2]);
+  command(5, []);
+  audio.pump();
+  assert.equal(queue.length, 0);
+  await gesture();
+  command(2, [8, 7]);
+  audio.pump();
+  assert.deepEqual(nodes[0].heard, [[3, [2]], [5, []], [2, [8, 7]]]);
+});
+
 test("a command leaves nothing in the engine and is moved to the processor, not copied", async (t) => {
   const { audio, nodes, queue, gesture } = setup(t);
   await gesture();
