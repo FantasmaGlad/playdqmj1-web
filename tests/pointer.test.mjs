@@ -225,6 +225,26 @@ test("what the menu answers to a click is done by the page", async () => {
   assert.match(storage.settings, /^quality_preset=classic$/m);
 });
 
+test("an engine that still opens its display receives no pointer", async () => {
+  const { session, canvas, start, view } = mountShell(cached);
+  const calls = [];
+  for (const name of ["is_menu_open", "pointer_move", "pointer_leave", "pointer_down"]) {
+    session[name] = () => { calls.push(name); };
+  }
+  const summary = await session.gpu();
+  let give;
+  session.gpu = () => new Promise((resolve) => { give = resolve; });
+  const started = start();
+  for (const kind of [MOUSE, FINGER, PEN]) {
+    for (const type of ["pointermove", "pointerdown", "pointerup", "pointerleave"]) send(canvas, type, 4, 5, kind);
+  }
+  assert.deepEqual(calls, []);
+  give(summary);
+  await started;
+  view.frame(16);
+  assert.notDeepEqual(calls, []);
+});
+
 test("a stopped engine receives no pointer", async () => {
   const { view, session, calls, click } = await menuOpen();
   session.tick_frame = () => { throw new Error("unreachable"); };

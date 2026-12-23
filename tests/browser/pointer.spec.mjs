@@ -104,6 +104,24 @@ function zoomedContext({ playwright, browserName, launchOptions, headless }, per
   });
 }
 
+async function dispatchedPen(page) {
+  await page.addInitScript(() => { Element.prototype.setPointerCapture = () => {}; });
+  return (types, x, y) => page.evaluate(([names, clientX, clientY]) => {
+    const init = { clientX, clientY, pointerId: 7, isPrimary: true, pointerType: "pen", bubbles: true };
+    for (const name of names) document.getElementById("screen").dispatchEvent(new PointerEvent(name, init));
+  }, [types, x, y]);
+}
+
+const PEN_TAP = ["pointermove", "pointerdown", "pointermove", "pointerup", "lostpointercapture", "pointerleave"];
+const TAPS = {
+  mouse: async (page) => (x, y) => page.mouse.click(x, y),
+  finger: async (page) => (x, y) => page.touchscreen.tap(x, y),
+  pen: async (page) => {
+    const send = await dispatchedPen(page);
+    return (x, y) => send(PEN_TAP, x, y);
+  },
+};
+
 for (const percent of [100, 200]) {
   test(`the mouse acts on the pixel under it at ${percent}%`, async ({ playwright, browserName, launchOptions, headless, site, rom }, info) => {
     const context = await zoomedContext({ playwright, browserName, launchOptions, headless }, percent, info.outputPath("profile"));
@@ -264,6 +282,29 @@ test("a bottom screen that loses its pixels stops neither window", async ({ game
   await game.advances();
   await expect(game.error).toHaveText("");
   expect((await settings(page)).display_mode).toBe("dual_window");
+});
+
+test.describe("with a mouse, a finger and a pen", () => {
+  test.use({ hasTouch: true });
+
+  for (const [tool, taps] of Object.entries(TAPS)) {
+    test(`a ${tool} used while the graphics processor opens never reaches the engine`, async ({ game, page, rom }) => {
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await game.holdAdapter();
+      const tap = await taps(page);
+      await game.open();
+      await game.asksAdapter();
+      await tap(VALUES_X, ROWS.quality_preset);
+      await page.evaluate(() => window.giveAdapter());
+      await game.ready();
+      await game.choose(rom);
+      await expect(game.panel).toBeHidden();
+      await game.advances();
+      expect(errors).toEqual([]);
+      await expect(game.error).toHaveText("");
+    });
+  }
 });
 
 test.describe("on a touch screen", () => {

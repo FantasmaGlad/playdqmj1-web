@@ -45,6 +45,22 @@ export class GamePage {
     await this.page.setInputFiles("#rom-input", { name, mimeType: "application/octet-stream", buffer: rom });
   }
 
+  async holdAdapter() {
+    await this.page.addInitScript(() => {
+      const { requestAdapter } = GPU.prototype;
+      const held = new Promise((resolve) => { window.giveAdapter = resolve; });
+      GPU.prototype.requestAdapter = async function (...options) {
+        window.adapterAsked = true;
+        await held;
+        return requestAdapter.apply(this, options);
+      };
+    });
+  }
+
+  async asksAdapter() {
+    await expect.poll(() => this.page.evaluate(() => window.adapterAsked)).toBe(true);
+  }
+
   snapshot() {
     return this.page.evaluate(() => window.playdqmj1.snapshot());
   }

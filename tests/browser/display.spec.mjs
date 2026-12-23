@@ -29,17 +29,9 @@ function displayMode(game) {
 }
 
 test("the page publishes its interface only once the display is ready", async ({ game, page }) => {
-  await page.addInitScript(() => {
-    const { requestAdapter } = GPU.prototype;
-    const held = new Promise((resolve) => { window.giveAdapter = resolve; });
-    GPU.prototype.requestAdapter = async function (...options) {
-      window.adapterAsked = true;
-      await held;
-      return requestAdapter.apply(this, options);
-    };
-  });
+  await game.holdAdapter();
   await game.open();
-  await expect.poll(() => page.evaluate(() => window.adapterAsked)).toBe(true);
+  await game.asksAdapter();
   expect(await page.evaluate(() => typeof window.playdqmj1)).toBe("undefined");
   await page.evaluate(() => window.giveAdapter());
   await game.ready();
