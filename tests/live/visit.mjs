@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { outputLevel, tapSpeakers } from "../browser/support/speakers.mjs";
+import { recordDevices } from "../browser/support/gpu-devices.mjs";
+import { tapSpeakers } from "../browser/support/speakers.mjs";
 import { installGpuSwitch } from "./gpu-switch.mjs";
 
 const POLL_MS = 200;
@@ -14,7 +15,8 @@ export class Visit {
     this.panel = page.locator("#panel");
     this.error = page.locator("#error");
     this.said = { warning: null, error: null };
-    page.on("pageerror", ({ message }) => { this.said.error = message; });
+    this.exceptions = [];
+    page.on("pageerror", ({ message }) => this.exceptions.push(message));
     page.on("console", (line) => {
       if (line.type() in this.said && !line.text().startsWith("[")) this.said[line.type()] = line.text();
     });
@@ -23,6 +25,7 @@ export class Visit {
   static async start(browser, options) {
     const page = await browser.newPage();
     await tapSpeakers(page);
+    await recordDevices(page, options.wanted.deviceLifetime);
     await installGpuSwitch(page);
     return new Visit(page, options);
   }
@@ -31,10 +34,8 @@ export class Visit {
     return this.page.evaluate(() => window.playdqmj1.snapshot());
   }
 
-  async sound() {
-    const { audio_active_channels: channels } = await this.snapshot();
-    const time = await this.page.evaluate(() => window.speakers?.context.currentTime ?? 0);
-    return { channels, time, level: await outputLevel(this.page) };
+  settings() {
+    return this.page.evaluate(() => JSON.stringify(window.playdqmj1.settings()));
   }
 
   shoot() {
@@ -51,13 +52,17 @@ export class Visit {
     }
   }
 
+  refuseExceptions() {
+    if (this.exceptions.length > 0) throw new Error(`${this.exceptions.length} exceptions in the page, the first says "${this.exceptions[0]}"`);
+  }
+
   async state() {
     const backend = await this.page.evaluate(() => {
       if (!window.playdqmj1) return "engine not started";
       const { gpu_backend: name, unavailable } = window.playdqmj1.snapshot();
       return `gpu_backend ${name ?? unavailable.find(({ field }) => field === "gpu_backend")?.cause}`;
     });
-    const said = this.said.error ?? this.said.warning;
+    const said = this.exceptions[0] ?? this.said.error ?? this.said.warning;
     return said === null ? backend : `${backend}, the console says "${said}"`;
   }
 }

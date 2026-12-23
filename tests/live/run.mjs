@@ -35,7 +35,9 @@ async function play(wanted, { origin, rom }, report) {
     const visit = await Visit.start(browser, { origin, rom, wanted });
     for (const [name, run] of STEPS) {
       step = name;
-      report("ok", name, await Promise.race([run(visit), expire(name)]));
+      const measure = await Promise.race([run(visit), expire(name)]);
+      visit.refuseExceptions();
+      report("ok", name, measure);
     }
     return true;
   } catch (error) {
@@ -47,12 +49,13 @@ async function play(wanted, { origin, rom }, report) {
 }
 
 async function playAll(options) {
+  if (CASES.length === 0) throw new Error("no case to play");
   const waiting = [...CASES];
   let passed = 0;
   const worker = async () => {
     for (let wanted = waiting.shift(); wanted; wanted = waiting.shift()) {
       const lines = [];
-      const report = (verdict, step, measure) => lines.push([verdict.padEnd(6), wanted.name.padEnd(17), step.padEnd(7), measure].join("  "));
+      const report = (verdict, step, measure) => lines.push([verdict.padEnd(6), wanted.name.padEnd(17), step.padEnd(8), measure].join("  "));
       if (await play(wanted, options, report)) passed += 1;
       console.log(lines.join("\n"));
     }

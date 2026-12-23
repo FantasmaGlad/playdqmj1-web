@@ -1,18 +1,34 @@
 export function installGpuSwitch(page) {
   return page.addInitScript(() => {
     const contexts = new WeakMap();
-    let device = null;
+    const loser = () => {
+      const context = contexts.get(document.getElementById("screen"));
+      return context instanceof WebGL2RenderingContext ? context.getExtension("WEBGL_lose_context") : null;
+    };
     const gpuSwitch = {
       adapters: 0,
       isCut: false,
       cut() {
         this.isCut = true;
-        const context = contexts.get(document.getElementById("screen"));
-        if (context instanceof WebGL2RenderingContext) context.getExtension("WEBGL_lose_context").loseContext();
-        else device.destroy();
+        const lost = loser();
+        if (lost) lost.loseContext();
+        else window.devices.at(-1).device.destroy();
       },
       restore() {
         this.isCut = false;
+      },
+      blink(darkMs) {
+        this.blinked = document.getElementById("screen");
+        const lost = loser();
+        if (!lost) return window.devices.at(-1).device.destroy();
+        return new Promise((resolve) => {
+          this.blinked.addEventListener("webglcontextlost", () => setTimeout(() => lost.restoreContext(), darkMs), { once: true });
+          this.blinked.addEventListener("webglcontextrestored", () => resolve(), { once: true });
+          lost.loseContext();
+        });
+      },
+      keepsScreen() {
+        return document.getElementById("screen") === this.blinked;
       },
     };
     window.gpuSwitch = gpuSwitch;
@@ -25,15 +41,10 @@ export function installGpuSwitch(page) {
     };
     if (!window.GPU) return;
     const { requestAdapter } = GPU.prototype;
-    const { requestDevice } = GPUAdapter.prototype;
     GPU.prototype.requestAdapter = async function (...options) {
       const adapter = gpuSwitch.isCut ? null : await requestAdapter.apply(this, options);
       if (adapter) gpuSwitch.adapters += 1;
       return adapter;
-    };
-    GPUAdapter.prototype.requestDevice = async function (...options) {
-      device = await requestDevice.apply(this, options);
-      return device;
     };
   });
 }

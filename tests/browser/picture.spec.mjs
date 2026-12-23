@@ -1,28 +1,9 @@
 import { expect, GamePage, test } from "./support/fixtures.mjs";
+import { recordDevices } from "./support/gpu-devices.mjs";
 import { PLAIN_OPTIONS } from "./support/launch-options.mjs";
 
 const QUALITY = { x: 700, y: 224 };
 const LOST = "The browser lost the graphics device";
-
-async function recordDevices(page, lifetime) {
-  await page.addInitScript((longest) => {
-    window.devices = [];
-    const { requestDevice } = GPUAdapter.prototype;
-    const { submit } = GPUQueue.prototype;
-    GPUAdapter.prototype.requestDevice = async function (...options) {
-      const device = await requestDevice.apply(this, options);
-      window.devices.push({ device, asked: performance.now() });
-      return device;
-    };
-    if (longest === "one image") {
-      GPUQueue.prototype.submit = function (...commands) {
-        submit.apply(this, commands);
-        const drawn = window.devices.find(({ device }) => device.queue === this);
-        setTimeout(() => drawn?.device.destroy());
-      };
-    }
-  }, lifetime);
-}
 
 async function play(game, rom) {
   await game.open();
