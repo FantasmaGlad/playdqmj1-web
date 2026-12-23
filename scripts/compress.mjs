@@ -1,10 +1,11 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname } from "node:path";
+import { extname, relative, sep } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 import { filesUnder } from "./file-tree.mjs";
 
 const COMPRESSIBLE = new Set([".css", ".html", ".js", ".json", ".svg", ".txt", ".wasm", ".webmanifest", ".xml"]);
+const NOT_LOADED_BY_A_PAGE = `share${sep}`;
 const GZIP_SYSTEM_BYTE = 9;
 const GZIP_SYSTEM_UNKNOWN = 255;
 
@@ -30,6 +31,6 @@ export function compressTree(dir) {
 
 export function servedBytes(dir) {
   return filesUnder(dir)
-    .filter((file) => !/\.(wasm|br|gz)$/.test(file))
+    .filter((file) => !/\.(wasm|br|gz)$/.test(file) && !relative(dir, file).startsWith(NOT_LOADED_BY_A_PAGE))
     .reduce((sum, file) => sum + statSync(existsSync(`${file}.br`) ? `${file}.br` : file).size, 0);
 }

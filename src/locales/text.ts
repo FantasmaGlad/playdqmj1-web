@@ -110,6 +110,7 @@ export interface Locale {
   readonly next: string;
   readonly script_needed: string;
   readonly missing: string;
+  readonly share: { readonly title: string; readonly lines: readonly string[] };
   readonly rights: string;
   readonly source: string;
   readonly report: string;

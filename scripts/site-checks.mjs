@@ -12,6 +12,7 @@ const TYPES = {
   ".html": /^text\/html\b/,
   ".js": /^(application|text)\/javascript\b/,
   ".json": /^application\/json\b/,
+  ".png": /^image\/png$/,
   ".txt": /^text\/plain\b/,
   ".wasm": /^application\/wasm$/,
   ".webmanifest": /^application\/manifest\+json\b/,

@@ -133,7 +133,7 @@ test("a page says that the project is unofficial and leads to its home, its sour
     assert.ok(footer.includes(`<p>${locale.rights}</p>`));
     for (const holder of ["ARMOR PROJECT", "BIRD STUDIO", "SQUARE ENIX", "SUGIYAMA KOBO"]) assert.ok(locale.rights.includes(holder), holder);
     const home = locale.lang === "en" ? "/" : `/${locale.lang}/`;
-    for (const href of [`https://dqmj1.wiki${home}`, `https://reverse.dqmj1.wiki${home}`, REPOSITORY, `${REPOSITORY}/issues/new/choose`, `https://security.dqmj1.wiki${home}`]) assert.ok(footer.includes(`<a href="${href}">`), href);
+    for (const href of [`https://dqmj1.wiki${home}`, `https://reverse.dqmj1.wiki${home}`, `https://music.dqmj1.wiki${home}`, REPOSITORY, `${REPOSITORY}/issues/new/choose`, `https://security.dqmj1.wiki${home}`]) assert.ok(footer.includes(`<a href="${href}">`), href);
   }
 });
 
@@ -187,9 +187,9 @@ test("a text cannot leave the element or the block that holds it", () => {
   assert.deepEqual(JSON.parse(block.slice(block.indexOf(">") + 1, block.lastIndexOf("<"))), { title: "</script><script>" });
 });
 
-test("the site ships no image", () => {
+test("the site ships no image but those of a shared link", () => {
   const shipped = readdirSync("public", { recursive: true });
-  assert.deepEqual(shipped.filter((file) => /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i.test(file)), []);
+  assert.deepEqual(shipped.filter((file) => /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i.test(file)).toSorted(), LOCALES.map(({ lang }) => `share/${lang}.png`));
   assert.equal("icons" in JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")), false);
 });
 

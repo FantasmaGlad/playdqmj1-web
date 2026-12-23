@@ -17,6 +17,7 @@ export const EN = {
   next: "Next",
   script_needed: "Enable JavaScript to load the current results.",
   missing: "This page does not exist.",
+  share: { title: "PlayDQMJ1", lines: ["The monsters and the music of", "Dragon Quest Monsters: Joker"] },
   rights:
     "Unofficial fan project, not affiliated with SQUARE ENIX. All rights to Dragon Quest Monsters: Joker belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and, for the music, SUGIYAMA KOBO.",
   source: "Source code",

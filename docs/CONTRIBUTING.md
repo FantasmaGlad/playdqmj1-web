@@ -25,6 +25,8 @@ pnpm test
 
 `pnpm test` skips the tests of the engine unless `PLAYDQMJ1_WASM_DIR` is set. CI also runs `pnpm run test:browser` in Chromium and Firefox.
 
+`pnpm run share` draws the images of `public/share/`, which a link to a page shows, from the texts of `src/locales/`. The files of `scripts/share/` are the same in each repository that has a site. Its font, under its own [license](../scripts/share/OFL.txt), holds the letters in use: `subset.py` adds one.
+
 With a European ROM of your own, this command plays a served site in both browsers, with WebGPU and WebGL 2. The losses of the graphics device are simulated: say what you saw on a real one.
 
 ```bash

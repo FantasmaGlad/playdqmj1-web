@@ -42,8 +42,8 @@ test("two messages of a language never read the same", () => {
 
 test("a translation leaves only names in the default language", () => {
   const kept = {
-    fr: ["/play/heading", "/portal/leagues/vanilla", "/portal/position", "/portal/replays/headings/0", "/portal/status/service", "/portal/status/version"],
-    ja: ["/play/heading", "/portal/replays/headings/0"],
+    fr: ["/play/heading", "/portal/leagues/vanilla", "/portal/position", "/portal/replays/headings/0", "/portal/status/service", "/portal/status/version", "/share/lines/1", "/share/title"],
+    ja: ["/play/heading", "/portal/replays/headings/0", "/share/title"],
   };
   const english = new Map(wording(DEFAULT_LOCALE));
   for (const locale of LOCALES.filter((other) => other !== DEFAULT_LOCALE)) {
