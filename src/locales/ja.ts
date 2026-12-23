@@ -17,6 +17,7 @@ export const JA: Locale = {
   next: "次へ",
   script_needed: "結果を表示するには JavaScript を有効にしてください。",
   missing: "このページは存在しません。",
+  share: { title: "PlayDQMJ1", lines: ["ドラゴンクエストモンスターズ ジョーカー", "モンスターと音楽をブラウザで"] },
   rights:
     "ファンによる非公式のプロジェクトであり、SQUARE ENIX とは関係ありません。『ドラゴンクエストモンスターズ ジョーカー』の権利は、すべて ARMOR PROJECT、BIRD STUDIO、SQUARE ENIX、および音楽については SUGIYAMA KOBO に帰属します。",
   source: "ソースコード",

@@ -6,6 +6,7 @@ export const REPOSITORY = "https://github.com/FantasmaGlad/playdqmj1-client";
 export const SECURITY = "https://security.dqmj1.wiki";
 export const PROJECT = "https://dqmj1.wiki";
 export const ROM_MAP = "https://reverse.dqmj1.wiki";
+export const MUSIC = "https://music.dqmj1.wiki";
 const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 export type Assets = Readonly<Record<string, string>>;
@@ -64,6 +65,17 @@ function sharing({ locale, path, title, description }: Head): string[] {
   return properties.map(([name, value]) => `<meta property="${name}" content="${escape(value)}">`);
 }
 
+function shareImage({ lang, share }: Locale): string[] {
+  const properties: [string, string][] = [
+    ["og:image", `${ORIGIN}/share/${lang}.png`],
+    ["og:image:type", "image/png"],
+    ["og:image:width", "1280"],
+    ["og:image:height", "640"],
+    ["og:image:alt", [share.title, ...share.lines].join(" | ")],
+  ];
+  return [...properties.map(([name, value]) => `<meta property="${name}" content="${escape(value)}">`), '<meta name="twitter:card" content="summary_large_image">'];
+}
+
 export function renderHead(head: Head): string {
   const { locale, path, title, description, links } = head;
   return [
@@ -77,6 +89,7 @@ export function renderHead(head: Head): string {
     `<link rel="canonical" href="${urlOf(locale, path)}">`,
     ...alternates(path),
     ...sharing(head),
+    ...shareImage(locale),
     ...links,
     "</head>",
   ].join("\n");
@@ -106,6 +119,7 @@ export function renderFooter(locale: Locale, path: string): string {
   const links = [
     `<a href="${PROJECT}${home}">dqmj1.wiki</a>`,
     `<a href="${ROM_MAP}${home}">reverse.dqmj1.wiki</a>`,
+    `<a href="${MUSIC}${home}">music.dqmj1.wiki</a>`,
     `<a href="${REPOSITORY}">${escape(locale.source)}</a>`,
     `<a href="${REPOSITORY}/issues/new/choose">${escape(locale.report)}</a>`,
     `<a href="${SECURITY}${home}">${escape(locale.security)}</a>`,

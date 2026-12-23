@@ -12,13 +12,14 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit --project scripts/share",
     "lint": "node scripts/lint.mjs",
-    "test": "node scripts/compile.mjs && node --test --test-timeout=60000 tests/*.test.mjs",
+    "test": "node scripts/compile.mjs && node --test --test-timeout=60000 tests/*.test.mjs scripts/share/*.test.ts",
     "test:browser": "playwright test",
     "test:live": "node tests/live/run.mjs",
     "build": "node scripts/build.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "share": "node scripts/share/draw.ts src/share.ts public/share"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
