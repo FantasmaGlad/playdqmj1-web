@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "config": {
-    "client_revision": "daf6a509c89e562ac4ff806749a2ee251872cdb1",
+    "client_revision": "b32811bf508e1203edfaeb4b6b7664e2175bc58d",
     "node_version": "24.22.3"
   },
   "engines": {
