@@ -1,8 +1,15 @@
+import type { PointerTargetId } from "./contract.js";
+
+const REPEAT_MS = 500;
+const REPEAT_DISTANCE = 24;
+
 export interface PointerTarget {
   takesPointer(): boolean;
   pointerMove(x: number, y: number): void;
   pointerLeave(): void;
+  pointerTarget(): PointerTargetId;
   pointerDown(): void;
+  displayGesture(): void;
 }
 
 interface Pixel {
@@ -10,11 +17,24 @@ interface Pixel {
   readonly y: number;
 }
 
+interface Press {
+  readonly id: number;
+  readonly aimed: PointerTargetId;
+}
+
+type Moment = Pick<PointerEvent, "clientX" | "clientY" | "timeStamp">;
+
 function pixelUnder(canvas: HTMLCanvasElement, { clientX, clientY }: PointerEvent): Pixel | null {
   const { left, top, width, height } = canvas.getBoundingClientRect();
   const x = Math.floor(((clientX - left) * canvas.width) / width);
   const y = Math.floor(((clientY - top) * canvas.height) / height);
   return x >= 0 && x < canvas.width && y >= 0 && y < canvas.height ? { x, y } : null;
+}
+
+function isRepeat(last: Moment, next: Moment): boolean {
+  return next.timeStamp - last.timeStamp < REPEAT_MS
+    && Math.abs(next.clientX - last.clientX) < REPEAT_DISTANCE
+    && Math.abs(next.clientY - last.clientY) < REPEAT_DISTANCE;
 }
 
 export function keepWheel(canvas: HTMLCanvasElement): void {
@@ -24,7 +44,8 @@ export function keepWheel(canvas: HTMLCanvasElement): void {
 export class PointerInput {
   private at: Pixel | null = null;
   private sent: Pixel | null | undefined;
-  private held: number | null = null;
+  private held: Press | null = null;
+  private acted: Moment | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -35,7 +56,7 @@ export class PointerInput {
     canvas.addEventListener("pointermove", (event) => this.follow(event));
     canvas.addEventListener("pointerup", (event) => this.up(event));
     canvas.addEventListener("pointerleave", (event) => {
-      if (event.isPrimary) this.at = null;
+      if (event.isPrimary) this.forget();
     });
     for (const lost of ["pointercancel", "lostpointercapture"] as const) {
       canvas.addEventListener(lost, (event) => this.release(event));
@@ -47,12 +68,8 @@ export class PointerInput {
   }
 
   frame(): void {
-    if (this.target.takesPointer()) {
-      this.send();
-      return;
-    }
-    this.sent = undefined;
-    this.held = null;
+    this.send();
+    if (this.held && this.held.aimed !== "game" && !this.isStillOn(this.held)) this.held = null;
   }
 
   private follow(event: PointerEvent): void {
@@ -61,21 +78,37 @@ export class PointerInput {
 
   private down(event: PointerEvent): void {
     this.follow(event);
-    if (!event.isPrimary || event.button !== 0 || !this.target.takesPointer()) return;
+    if (!event.isPrimary || !this.target.takesPointer()) return;
+    this.held = null;
+    this.send();
+    const aimed = this.target.pointerTarget();
+    if (aimed === "game") {
+      if (!this.acted || !isRepeat(this.acted, event)) this.held = { id: event.pointerId, aimed };
+      return;
+    }
+    if (event.button !== 0) return;
     this.canvas.setPointerCapture(event.pointerId);
-    if (event.pointerType === "mouse") this.press();
-    else this.held = event.pointerId;
+    if (event.pointerType === "mouse") this.press(event);
+    else this.held = { id: event.pointerId, aimed };
   }
 
   private up(event: PointerEvent): void {
     this.follow(event);
-    if (this.release(event) && this.target.takesPointer()) this.press();
+    const held = this.release(event);
+    if (!held || !this.target.takesPointer()) return;
+    if (held.aimed === "game") {
+      this.target.displayGesture();
+      return;
+    }
+    this.send();
+    if (this.isStillOn(held)) this.press(event);
   }
 
-  private release(event: PointerEvent): boolean {
-    if (event.pointerId !== this.held) return false;
+  private release(event: PointerEvent): Press | null {
+    const { held } = this;
+    if (event.pointerId !== held?.id) return null;
     this.held = null;
-    return true;
+    return held;
   }
 
   private forget(): void {
@@ -83,9 +116,13 @@ export class PointerInput {
     this.held = null;
   }
 
-  private press(): void {
+  private isStillOn({ aimed }: Press): boolean {
+    return this.target.pointerTarget() === aimed;
+  }
+
+  private press({ clientX, clientY, timeStamp }: Moment): void {
     if (!this.at) return;
-    this.send();
+    this.acted = { clientX, clientY, timeStamp };
     this.target.pointerDown();
   }
 

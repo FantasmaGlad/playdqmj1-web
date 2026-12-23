@@ -136,9 +136,13 @@ function storedSettings(page) {
   return page.evaluate(() => localStorage.getItem("playdqmj1.settings"));
 }
 
-test("Escape before any other gesture leaves the stored bottom screen to the next one", async ({ game, page, rom }) => {
+test("Escape before any other gesture leaves the stored bottom screen to the first one on the game", async ({ game, page, rom }) => {
   await visitAtRest(game, page, { [recordName(rom)]: rom });
   await page.keyboard.press("Escape");
+  await game.advances();
+  await page.mouse.click(5, 5);
+  await game.advances();
+  expect(page.context().pages()).toHaveLength(1);
   const opened = page.waitForEvent("popup");
   await page.mouse.click(300, 300);
   const popup = await opened;

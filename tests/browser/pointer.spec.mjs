@@ -6,6 +6,7 @@ import { expect, GamePage, test } from "./support/fixtures.mjs";
 const VALUES_X = 700;
 const ROWS = { display_mode: 176, picture_format: 200, quality_preset: 224, rom: 344 };
 const DUAL_WINDOW = { x: 450, y: 498 };
+const WORD = { x: 1250, y: 15 };
 const HOVER = [47, 68, 103];
 const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 800, height: 600 } };
 const POINTER_CALLS = ["pointer_move", "pointer_leave", "pointer_down"];
@@ -104,6 +105,37 @@ function zoomedContext({ playwright, browserName, launchOptions, headless }, per
   });
 }
 
+async function watchMenu(page) {
+  await page.addInitScript(() => {
+    const instantiate = WebAssembly.instantiateStreaming;
+    WebAssembly.instantiateStreaming = async (...sources) => {
+      const { instance: { exports }, module } = await instantiate.apply(WebAssembly, sources);
+      const create = (...given) => {
+        const session = exports.playdqmj1session_new(...given);
+        window.menuIsOpen = () => exports.playdqmj1session_is_menu_open(session) !== 0;
+        return session;
+      };
+      return { instance: { exports: { ...exports, playdqmj1session_new: create } }, module };
+    };
+  });
+  return () => page.evaluate(() => window.menuIsOpen());
+}
+
+async function keepDual(page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("playdqmj1.settings", "display_mode=dual_window\n");
+    Object.defineProperty(Navigator.prototype, "userActivation", { value: { isActive: true } });
+    window.clock = 1_000;
+    Object.defineProperty(Event.prototype, "timeStamp", { get: () => window.clock });
+    window.openings = 0;
+    window.open = () => {
+      window.openings += 1;
+      return null;
+    };
+  });
+  return () => page.evaluate(() => window.openings);
+}
+
 async function dispatchedPen(page) {
   await page.addInitScript(() => { Element.prototype.setPointerCapture = () => {}; });
   return (types, x, y) => page.evaluate(([names, clientX, clientY]) => {
@@ -171,19 +203,16 @@ test("a click changes the line under it, is stored, and a click beside the menu 
   expect((await settings(page)).quality_preset).toBe(quality_preset);
 });
 
-test("nothing reaches the engine from the pointer while its menu is closed", async ({ game, page, rom }) => {
+test("the engine follows the pointer while its menu is closed, and no press for the game reaches it", async ({ game, page, rom }) => {
   await record(page, ...POINTER_CALLS);
   await play(game, rom);
-  await page.mouse.move(VALUES_X, ROWS.quality_preset);
-  await page.mouse.click(VALUES_X, ROWS.quality_preset);
   await game.advances();
-  expect(await recorded(page)).toEqual([]);
-  await page.keyboard.press("Escape");
+  await recorded(page);
+  await page.mouse.move(VALUES_X, ROWS.quality_preset);
   await expect.poll(() => recorded(page)).toEqual([["pointer_move", VALUES_X, ROWS.quality_preset]]);
-  await page.keyboard.press("Escape");
   await page.mouse.click(300, 300);
   await game.advances();
-  expect(await recorded(page)).toEqual([]);
+  expect(await recorded(page)).toEqual([["pointer_move", 300, 300]]);
 });
 
 test("the menu opens the file chooser and the bottom screen under the mouse", async ({ game, page, rom }) => {
@@ -303,6 +332,74 @@ test.describe("with a mouse, a finger and a pen", () => {
       await game.advances();
       expect(errors).toEqual([]);
       await expect(game.error).toHaveText("");
+    });
+  }
+});
+
+test.describe("with a mouse, a finger and a pen, on the word of the menu", () => {
+  test.use({ hasTouch: true });
+
+  for (const [tool, taps] of Object.entries(TAPS)) {
+    test(`a ${tool} opens the menu from its word, once the word is there`, async ({ game, page, rom }) => {
+      const isOpen = await watchMenu(page);
+      const tap = await taps(page);
+      await play(game, rom);
+      await game.advances();
+      if (tool === "mouse") await page.mouse.move(WORD.x, WORD.y);
+      else await tap(WORD.x, WORD.y);
+      await game.advances();
+      expect(await isOpen()).toBe(false);
+      await tap(WORD.x, WORD.y);
+      expect(await isOpen()).toBe(true);
+      await game.advances();
+      await tap(VALUES_X, ROWS.quality_preset);
+      expect((await settings(page)).quality_preset).not.toBe("ultra");
+    });
+
+    test(`a ${tool} on the word or in the menu, or that closes it twice, leaves a stored bottom screen closed`, async ({ game, page, rom }) => {
+      const isOpen = await watchMenu(page);
+      const openings = await keepDual(page);
+      const tap = await taps(page);
+      await play(game, rom);
+      await page.keyboard.press("Escape");
+      await game.advances();
+      await tap(VALUES_X, ROWS.quality_preset);
+      await tap(5, 5);
+      expect(await isOpen()).toBe(false);
+      await tap(5, 5);
+      expect(await openings()).toBe(0);
+      if (tool === "mouse") await page.mouse.move(WORD.x, WORD.y);
+      else await page.evaluate(([x, y]) => {
+        const moved = { clientX: x, clientY: y, isPrimary: true, bubbles: true };
+        document.getElementById("screen").dispatchEvent(new PointerEvent("pointermove", moved));
+      }, [WORD.x, WORD.y]);
+      await game.advances();
+      await tap(WORD.x, WORD.y);
+      expect([await isOpen(), await openings()]).toEqual([true, 0]);
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => { window.clock += 500; });
+      await tap(5, 5);
+      expect([await isOpen(), await openings()]).toEqual([false, 1]);
+    });
+  }
+
+  for (const pointerType of ["mouse", "touch", "pen"]) {
+    test(`a ${pointerType} pressed for the game does not open the menu when the word comes under it`, async ({ game, page, rom }) => {
+      const isOpen = await watchMenu(page);
+      await record(page, "pointer_down");
+      await page.addInitScript(() => { Element.prototype.setPointerCapture = () => {}; });
+      const send = (...types) => page.evaluate(([names, x, y, kind]) => {
+        const init = { clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: kind, bubbles: true };
+        for (const name of names) document.getElementById("screen").dispatchEvent(new PointerEvent(name, init));
+      }, [types, WORD.x, WORD.y, pointerType]);
+      await play(game, rom);
+      await game.advances();
+      await send("pointerdown");
+      await game.advances();
+      await send("pointerup");
+      expect([await isOpen(), await recorded(page)]).toEqual([false, []]);
+      await send("pointerdown", "pointerup");
+      expect(await isOpen()).toBe(true);
     });
   }
 });

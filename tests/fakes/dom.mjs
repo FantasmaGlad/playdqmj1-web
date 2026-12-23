@@ -9,6 +9,15 @@ export class FakeElement extends EventTarget {
 
   setPointerCapture() {}
 
+  press(timeStamp = 0) {
+    const mouse = { isPrimary: true, pointerId: 1, pointerType: "mouse", button: 0, clientX: 4, clientY: 5 };
+    for (const type of ["pointerdown", "pointerup"]) {
+      const event = Object.assign(new Event(type), mouse);
+      Object.defineProperty(event, "timeStamp", { value: timeStamp });
+      this.dispatchEvent(event);
+    }
+  }
+
   click() {
     this.dispatchEvent(new Event("click"));
   }

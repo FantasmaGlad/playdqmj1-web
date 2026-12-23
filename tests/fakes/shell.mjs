@@ -24,6 +24,7 @@ const schema = {
     ...settings,
     settings: { type: "object", properties: settings, required: Object.keys(settings), additionalProperties: false },
     rom_summary: { type: "object" },
+    pointer_target: { type: "string", enum: ["game", "menu_word", "menu"] },
     gpu_summary: { type: "object", properties: { backend: string, adapter: string } },
     ui_event: { type: "object", properties: { event: string, setting: string, value: string } },
   },

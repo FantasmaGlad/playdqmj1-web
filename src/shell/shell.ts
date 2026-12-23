@@ -8,6 +8,7 @@ import {
   type DebugSnapshot,
   type DisplayModeId,
   type GpuSummary,
+  type PointerTargetId,
   type SettingId,
   type Settings,
   type UiEvent,
@@ -90,7 +91,6 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
     bindKeyboard(this.view, this);
-    this.parts.canvas.addEventListener("pointerup", () => this.displayGesture());
     this.engine = "running";
     this.loop.start();
     this.parts.loader.attach(this.session);
@@ -117,7 +117,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   }
 
   takesPointer(): boolean {
-    return this.engine === "running" && this.session.is_menu_open();
+    return this.engine === "running";
   }
 
   pointerMove(x: number, y: number): void {
@@ -126,6 +126,12 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
 
   pointerLeave(): void {
     this.session.pointer_leave();
+  }
+
+  pointerTarget(): PointerTargetId {
+    const target = this.session.pointer_target();
+    this.parts.validator.validate("pointer_target", target);
+    return target as PointerTargetId;
   }
 
   pointerDown(): void {
