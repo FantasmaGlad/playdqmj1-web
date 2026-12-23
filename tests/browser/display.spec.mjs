@@ -249,6 +249,46 @@ test("settings survive a reload and an unknown value is ignored", async ({ game,
   expect(await game.snapshot()).toMatchObject({ quality_preset: "ultra", vsync_mode: "unlocked", display_mode: "adaptive" });
 });
 
+test("a resolution that the graphics processor cannot hold is taken back, in the storage too", async ({ game, page, rom }) => {
+  await page.addInitScript(() => {
+    const { createTexture, popErrorScope } = GPUDevice.prototype;
+    let refused = false;
+    GPUDevice.prototype.createTexture = function (request) {
+      refused ||= (request.size.width ?? request.size[0]) > document.getElementById("screen").width;
+      return createTexture.call(this, request);
+    };
+    GPUDevice.prototype.popErrorScope = async function () {
+      const error = await popErrorScope.call(this);
+      if (!refused) return error;
+      refused = false;
+      window.refusals = (window.refusals ?? 0) + 1;
+      return new GPUOutOfMemoryError("full");
+    };
+  });
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  await game.setSetting("render_resolution", "75");
+  await expect.poll(async () => {
+    const { drawn_width, width } = await game.snapshot();
+    return drawn_width / width;
+  }).toBe(0.75);
+  await game.advances();
+  await game.setSetting("render_resolution", "200");
+  await expect.poll(async () => (await game.snapshot()).render_resolution).toBe("75");
+  expect(await page.evaluate(() => window.refusals)).toBeGreaterThan(0);
+  await expect.poll(() => storedSettings(page)).toMatch(/^render_resolution=75$/m);
+});
+
+test("a browser that offers WebGPU without an adapter plays on WebGL", async ({ game, page, rom }) => {
+  await page.addInitScript(() => { GPU.prototype.requestAdapter = async () => null; });
+  await game.open();
+  await game.choose(rom);
+  await expect(game.panel).toBeHidden();
+  expect((await game.snapshot()).gpu_backend).toBe("webgl2");
+  await game.advances();
+});
+
 test("a missing GPU stays explained with a stored ROM and offers a reload", async ({ game, page, rom }) => {
   await game.open();
   await game.choose(rom);
