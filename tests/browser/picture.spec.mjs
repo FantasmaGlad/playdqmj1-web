@@ -1,9 +1,6 @@
 import { expect, GamePage, test } from "./support/fixtures.mjs";
+import { PLAIN_OPTIONS } from "./support/launch-options.mjs";
 
-const PLAIN_OPTIONS = {
-  chromium: { args: ["--enable-unsafe-webgpu", "--mute-audio"] },
-  firefox: { firefoxUserPrefs: { "dom.webgpu.enabled": false, "webgl.force-enabled": true, "media.volume_scale": "0.0" } },
-};
 const QUALITY = { x: 700, y: 224 };
 const LOST = "The browser lost the graphics device";
 
@@ -148,19 +145,21 @@ test("a page that the browser stops drawing never accuses the graphics device", 
   expect(await page.evaluate(() => [window.told, window.devices.length])).toEqual([[], 1]);
 });
 
-test("a WebGL context that the browser does not restore is replaced", async ({ game, page, rom }) => {
+test("a WebGL context that the browser does not restore is replaced at each loss", async ({ game, page, rom }) => {
   await page.addInitScript(() => { GPU.prototype.requestAdapter = async () => null; });
   await play(game, rom);
-  await backend(game).toBe("webgl2");
-  await page.evaluate(() => {
-    window.first = document.getElementById("screen");
-    window.first.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
-  });
-  await expect.poll(() => page.evaluate(() => document.getElementById("screen") !== window.first)).toBe(true);
-  await backend(game).toBe("webgl2");
-  await game.advances();
-  await draws(game);
-  await expect(game.panel).toBeHidden();
+  for (let loss = 0; loss < 2; loss += 1) {
+    await backend(game).toBe("webgl2");
+    await page.evaluate(() => {
+      window.first = document.getElementById("screen");
+      window.first.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext();
+    });
+    await expect.poll(() => page.evaluate(() => document.getElementById("screen") !== window.first)).toBe(true);
+    await backend(game).toBe("webgl2");
+    await game.advances();
+    await draws(game);
+    await expect(game.panel).toBeHidden();
+  }
 });
 
 for (const [path, message, reload] of [

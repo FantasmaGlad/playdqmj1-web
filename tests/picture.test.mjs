@@ -10,7 +10,11 @@ const LOST = /^The browser lost the graphics device/;
 
 function watch() {
   const told = [];
-  const picture = new PictureWatch({ lost: () => told.push("lost"), returned: () => told.push("returned") });
+  const picture = new PictureWatch({
+    lost: () => told.push("lost"),
+    stalled: () => {},
+    returned: () => told.push("returned"),
+  });
   const follow = (ms, hasPicture) => {
     for (let past = 0; past < ms; past += 100) picture.follow(100, hasPicture);
   };
@@ -149,6 +153,46 @@ test("an engine that needs another canvas receives a fresh one with its size and
   assert.deepEqual(pressed, ["down"]);
   run(1_000);
   assert.equal(session.canvases.length, 1);
+});
+
+test("a WebGL canvas without a picture is replaced at each loss, then at longer and longer intervals", async () => {
+  const { session, dom, run } = await play();
+  session.picture = "canvas";
+  run(FRAME_MS);
+  session.picture = "shown";
+  run(1_100);
+  for (const first of [2, 5]) {
+    session.picture = "returning";
+    for (const [ms, canvases] of [[2_800, first - 1], [400, first], [2_600, first], [400, first + 1], [5_600, first + 1], [400, first + 2]]) {
+      run(ms);
+      assert.equal(session.canvases.length, canvases);
+    }
+    assert.match(dom.error.textContent, LOST);
+    session.picture = "shown";
+    run(1_100);
+    assert.deepEqual([dom.panel.hidden, dom.error.textContent], [true, ""]);
+  }
+});
+
+test("a WebGL canvas lost before its loss is taken back is replaced too", async () => {
+  const { session, run } = await play();
+  session.picture = "returning";
+  run(3_200);
+  session.picture = "canvas";
+  run(FRAME_MS);
+  session.picture = "shown";
+  run(200);
+  session.picture = "returning";
+  run(3_000);
+  assert.equal(session.canvases.length, 2);
+});
+
+test("a picture that WebGPU is slow to bring back keeps its canvas", async () => {
+  const { session, dom, run } = await play();
+  session.picture = "returning";
+  run(10_000);
+  assert.match(dom.error.textContent, LOST);
+  assert.deepEqual(session.canvases, []);
 });
 
 test("the canvas that waits for WebGL is never bound by a browser that calls no frame", async () => {

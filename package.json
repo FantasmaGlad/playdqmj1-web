@@ -16,6 +16,7 @@
     "lint": "node scripts/lint.mjs",
     "test": "node scripts/compile.mjs && node --test --test-timeout=60000 tests/*.test.mjs",
     "test:browser": "playwright test",
+    "test:live": "node tests/live/run.mjs",
     "build": "node scripts/build.mjs",
     "package": "node scripts/package.mjs"
   },

@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures.mjs";
+import { outputLevel, tapSpeakers } from "./support/speakers.mjs";
 
 const WORKLET = /audio-worklet.*\.js$/;
 const MORTAL_PROCESSOR = `{
@@ -29,34 +30,15 @@ const BUSY_PROCESSOR = `{
 const VISITS = 8;
 
 async function play(game, rom) {
-  await game.page.addInitScript(() => {
-    const { connect } = AudioNode.prototype;
-    AudioNode.prototype.connect = function (target, ...ports) {
-      if (target instanceof AudioDestinationNode) {
-        window.synth = this;
-        window.speakers = target.context.createAnalyser();
-        connect.call(this, window.speakers);
-      }
-      return connect.call(this, target, ...ports);
-    };
-  });
+  await tapSpeakers(game.page);
   await game.open();
   await game.choose(rom);
   await expect(game.panel).toBeHidden();
 }
 
-function outputLevel(game) {
-  return game.page.evaluate(() => {
-    if (!window.speakers) return 0;
-    const samples = new Float32Array(window.speakers.fftSize);
-    window.speakers.getFloatTimeDomainData(samples);
-    return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
-  });
-}
-
 async function heard(game) {
   const { audio_sseq_id, audio_active_channels, audio_sample_rate } = await game.snapshot();
-  return audio_sseq_id === 0 && audio_active_channels > 0 && audio_sample_rate > 0 && (await outputLevel(game)) > 0;
+  return audio_sseq_id === 0 && audio_active_channels > 0 && audio_sample_rate > 0 && (await outputLevel(game.page)) > 0;
 }
 
 function touch(game) {
