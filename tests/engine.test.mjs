@@ -5,9 +5,9 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { FASTEST_OUTPUT_HZ } from "../build/js/shell/audio-protocol.js";
-import { ContractValidator } from "../build/js/shell/contract.js";
+import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
 import { MAX_ROM_BYTES } from "../build/js/shell/rom-protocol.js";
-import { ENGINE_FILES } from "../scripts/engine-modules.mjs";
+import { ENGINE_FILES, ENGINE_TYPINGS } from "../scripts/engine-modules.mjs";
 
 const dir = process.env.PLAYDQMJ1_WASM_DIR;
 const skip = dir ? false : "PLAYDQMJ1_WASM_DIR is not set";
@@ -18,6 +18,28 @@ async function openEngine() {
   initSync({ module: readFileSync(file("playdqmj1-wasm-binary")) });
   const validator = new ContractValidator(JSON.parse(readFileSync(file("playdqmj1-contract"), "utf8")));
   return { PlayDqmj1Session, validator, session: new PlayDqmj1Session(0) };
+}
+
+async function openSynth(hertz) {
+  const { initSync, WorkletPlayer } = await import(pathToFileURL(file("playdqmj1-worklet")).href);
+  initSync({ module: readFileSync(file("playdqmj1-worklet-binary")) });
+  return new WorkletPlayer(hertz);
+}
+
+function signatures(typings, name) {
+  const [, body] = typings.match(new RegExp(`class ${name} \\{\\n([^]*?)\\n *\\}`));
+  const lines = body.split("\n").map((line) => line.trim());
+  return lines.filter((line) => /^(static )?\w+\(/.test(line)).sort();
+}
+
+function follows(validator, setting, value) {
+  try {
+    validator.validate(setting, value);
+    return true;
+  } catch (error) {
+    if (error instanceof ContractError) return false;
+    throw error;
+  }
 }
 
 function sounds(session) {
@@ -35,10 +57,49 @@ test("the page and the engine accept ROM files up to the same size", { skip }, a
 });
 
 test("the synthesizer follows an output up to the rate that the page asks for", { skip }, async () => {
-  const { initSync, WorkletPlayer } = await import(pathToFileURL(file("playdqmj1-worklet")).href);
-  initSync({ module: readFileSync(file("playdqmj1-worklet-binary")) });
-  new WorkletPlayer(FASTEST_OUTPUT_HZ).free();
-  assert.throws(() => new WorkletPlayer(FASTEST_OUTPUT_HZ + 1), (reason) => reason === "no sound at 192001 Hz");
+  (await openSynth(FASTEST_OUTPUT_HZ)).free();
+  await assert.rejects(openSynth(FASTEST_OUTPUT_HZ + 1), (reason) => reason === "no sound at 192001 Hz");
+});
+
+test("the engine takes the report of its synthesizer, of 39 words and no other length", { skip }, async () => {
+  const { session, validator } = await openEngine();
+  const synth = await openSynth(48_000);
+  synth.render(128);
+  const report = synth.report();
+  assert.equal(report.length, 39);
+  for (const words of [report.slice(0, 38), new Uint32Array([...report, 0]), new Uint32Array(0)]) {
+    assert.equal(session.report_audio(words), false, `${words.length} words`);
+  }
+  const rate = () => validator.parse("debug_snapshot", session.debug_snapshot_json()).audio_sample_rate;
+  assert.equal(rate(), null);
+  assert.equal(session.report_audio(report), true);
+  assert.equal(rate(), 48_000);
+});
+
+test("the page declares every function of the engine as the modules export it", { skip }, () => {
+  const declared = readFileSync("src/types/engine-modules.d.ts", "utf8");
+  const classes = { "playdqmj1-wasm": ["AudioMessage", "PlayDqmj1Session"], "playdqmj1-worklet": ["WorkletPlayer"] };
+  for (const [module, names] of Object.entries(classes)) {
+    const exported = readFileSync(join(resolve(dir), ENGINE_TYPINGS[module]), "utf8");
+    for (const name of names) assert.deepEqual(signatures(declared, name), signatures(exported, name));
+  }
+});
+
+test("the contract accepts exactly the values that each setting of the engine accepts", { skip }, async () => {
+  const { session, validator } = await openEngine();
+  const { $defs } = JSON.parse(readFileSync(file("playdqmj1-contract"), "utf8"));
+  const terms = Array.from({ length: 101 }, (_, term) => term);
+  const values = new Set([
+    ...Object.values($defs).flatMap((node) => node.enum ?? []),
+    ...["", ":", "4", "04:3", "4:03", "4:3:1", "060", "+60", " 60", "Auto", "window", "ds", "stable", "unlimited"],
+    ...terms.flatMap((wide) => terms.map((tall) => `${wide}:${tall}`)),
+    ...Array.from({ length: 10_002 }, (_, rate) => `${rate}`),
+  ]);
+  for (const setting of Object.keys($defs.settings.properties)) {
+    const taken = [...values].filter((value) => session.set_setting(setting, value));
+    assert.notEqual(taken.length, 0, setting);
+    assert.deepEqual([...values].filter((value) => follows(validator, setting, value)), taken, setting);
+  }
 });
 
 test("the settings of the engine follow the contract and come back from their stored text", { skip }, async () => {

@@ -32,6 +32,9 @@ declare module "playdqmj1-wasm" {
     tick_frame(dt_ms: number): boolean;
     key_down(code: string, repeat: boolean, command: boolean, shift: boolean): string | undefined;
     key_up(code: string): void;
+    pointer_move(x: number, y: number): void;
+    pointer_leave(): void;
+    pointer_down(): string | undefined;
     focus_lost(): void;
     is_f3_visible(): boolean;
     is_menu_open(): boolean;
@@ -47,7 +50,7 @@ declare module "playdqmj1-worklet" {
   export class WorkletPlayer {
     constructor(sample_rate: number);
     free(): void;
-    apply(tag: number, payload: Uint8Array): boolean;
+    apply(tag: number, payload: Uint8Array | number[]): boolean;
     render(frames: number): number;
     output_ptr(): number;
     report(): Uint32Array;

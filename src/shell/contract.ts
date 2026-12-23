@@ -53,6 +53,7 @@ export interface SchemaNode {
   readonly enum?: readonly unknown[];
   readonly pattern?: string;
   readonly minimum?: number;
+  readonly maximum?: number;
   readonly items?: SchemaNode;
   readonly minItems?: number;
   readonly maxItems?: number;
@@ -63,7 +64,7 @@ export interface SchemaNode {
 }
 
 const KEYWORDS: ReadonlySet<string> = new Set<keyof SchemaNode>([
-  "$ref", "type", "enum", "pattern", "minimum", "items", "minItems", "maxItems",
+  "$ref", "type", "enum", "pattern", "minimum", "maximum", "items", "minItems", "maxItems",
   "properties", "required", "additionalProperties", "oneOf",
 ]);
 
@@ -167,6 +168,7 @@ export class ContractValidator {
       fail(`does not match ${node.pattern}`);
     }
     if (typeof value === "number" && node.minimum !== undefined && value < node.minimum) fail(`below ${node.minimum}`);
+    if (typeof value === "number" && node.maximum !== undefined && value > node.maximum) fail(`above ${node.maximum}`);
     if (Array.isArray(value)) this.checkArray(definition, node, value, path, fail);
     if (actual === "object") this.checkObject(definition, node, value as Record<string, unknown>, path, fail);
   }

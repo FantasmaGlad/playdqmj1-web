@@ -21,7 +21,7 @@ const schema = {
       properties: {
         mode: { $ref: "#/$defs/mode" },
         prefix: { type: "string", pattern: "^([0-9a-f]{8}|pending)?$" },
-        count: { type: ["integer", "null"], minimum: 0 },
+        count: { type: ["integer", "null"], minimum: 0, maximum: 9 },
         ratio: { type: "number" },
         target: { type: ["array", "null"], items: { type: "number" }, minItems: 3, maxItems: 3 },
       },
@@ -41,6 +41,7 @@ test("the validator accepts documents that follow the schema", () => {
   const validator = new ContractValidator(schema);
   const item = { mode: "adaptive", prefix: "9c6295eb", count: null, ratio: 2, target: [0, 1.5, -2] };
   validator.validate("item", item);
+  for (const count of [0, 9]) validator.validate("item", { ...item, count });
   validator.validate("event", { event: "a" });
   validator.validate("event", { event: "b", item });
   assert.deepEqual(validator.parse("item", JSON.stringify(item)), item);
@@ -52,6 +53,7 @@ test("the validator names the definition and path of each violation", () => {
   const invalid = [
     [{ ...base, mode: "dual" }, /item\.mode: value "dual" not in enum/],
     [{ ...base, count: -1 }, /item\.count: below 0/],
+    [{ ...base, count: 10 }, /item\.count: above 9/],
     [{ ...base, count: 1.5 }, /item\.count: expected integer\|null, got number/],
     [{ ...base, prefix: "PENDING" }, /item\.prefix: does not match/],
     [{ ...base, target: [1, 2] }, /item\.target: fewer than 3 items/],
@@ -71,7 +73,7 @@ test("the validator names the definition and path of each violation", () => {
 
 test("the validator refuses schemas it cannot enforce", () => {
   const refused = [
-    [{ type: "integer", maximum: 3 }, /unsupported schema keyword maximum/],
+    [{ type: "string", maxLength: 3 }, /unsupported schema keyword maxLength/],
     [{ type: "object", properties: { size: { type: "array", items: { type: "string", format: "uri" } } } }, /a\.size\[\]: unsupported schema keyword format/],
     [{ $ref: "#/$defs/b", type: "string" }, /unsupported schema keywords \$ref\+type/],
     [{ type: "object", additionalProperties: { type: "string" } }, /unsupported schema for additionalProperties/],
