@@ -74,7 +74,7 @@ async function startEngine(
   const canvas = element(view.document, "screen", HTMLCanvasElement);
   const session = new PlayDqmj1Session(0);
   const settings = new SettingsStore(() => view.localStorage, (message) => view.console.warn(message));
-  const shell = new Shell({ ...parts, session, canvas, settings, audio: audioAssets(view) }, view);
+  const shell = new Shell({ ...parts, session, settings, audio: audioAssets(view) }, canvas, view);
   await shell.start();
   installBridge(view, shell);
 }

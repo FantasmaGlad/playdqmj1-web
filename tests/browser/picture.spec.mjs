@@ -1,28 +1,9 @@
 import { expect, GamePage, test } from "./support/fixtures.mjs";
+import { recordDevices } from "./support/gpu-devices.mjs";
 import { PLAIN_OPTIONS } from "./support/launch-options.mjs";
 
 const QUALITY = { x: 700, y: 224 };
 const LOST = "The browser lost the graphics device";
-
-async function recordDevices(page, lifetime) {
-  await page.addInitScript((longest) => {
-    window.devices = [];
-    const { requestDevice } = GPUAdapter.prototype;
-    const { submit } = GPUQueue.prototype;
-    GPUAdapter.prototype.requestDevice = async function (...options) {
-      const device = await requestDevice.apply(this, options);
-      window.devices.push({ device, asked: performance.now() });
-      return device;
-    };
-    if (longest === "one image") {
-      GPUQueue.prototype.submit = function (...commands) {
-        submit.apply(this, commands);
-        const drawn = window.devices.find(({ device }) => device.queue === this);
-        setTimeout(() => drawn?.device.destroy());
-      };
-    }
-  }, lifetime);
-}
 
 async function play(game, rom) {
   await game.open();
@@ -160,6 +141,28 @@ test("a WebGL context that the browser does not restore is replaced at each loss
     await draws(game);
     await expect(game.panel).toBeHidden();
   }
+});
+
+test("a replaced canvas is freed", async ({ game, page, rom }) => {
+  await page.addInitScript(() => { GPU.prototype.requestAdapter = async () => null; });
+  await play(game, rom);
+  await backend(game).toBe("webgl2");
+  await page.evaluate(() => { window.canvases = [new WeakRef(document.getElementById("screen"))]; });
+  for (let loss = 1; loss <= 3; loss += 1) {
+    await page.evaluate(() => document.getElementById("screen").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await expect.poll(() => page.evaluate(() => {
+      const canvas = document.getElementById("screen");
+      if (canvas === window.canvases.at(-1).deref()) return 0;
+      return window.canvases.push(new WeakRef(canvas));
+    })).toBe(loss + 1);
+    await backend(game).toBe("webgl2");
+    await expect(game.panel).toBeHidden();
+    await game.advances();
+  }
+  await expect.poll(async () => {
+    await page.requestGC();
+    return page.evaluate(() => window.canvases.filter((canvas) => canvas.deref()).length);
+  }).toBe(1);
 });
 
 for (const [path, message, reload] of [

@@ -42,6 +42,7 @@ export function keepWheel(canvas: HTMLCanvasElement): void {
 }
 
 export class PointerInput {
+  private readonly listening = new AbortController();
   private at: Pixel | null = null;
   private sent: Pixel | null | undefined;
   private held: Press | null = null;
@@ -52,19 +53,24 @@ export class PointerInput {
     page: Document,
     private readonly target: PointerTarget,
   ) {
-    canvas.addEventListener("pointerdown", (event) => this.down(event));
-    canvas.addEventListener("pointermove", (event) => this.follow(event));
-    canvas.addEventListener("pointerup", (event) => this.up(event));
+    const { signal } = this.listening;
+    canvas.addEventListener("pointerdown", (event) => this.down(event), { signal });
+    canvas.addEventListener("pointermove", (event) => this.follow(event), { signal });
+    canvas.addEventListener("pointerup", (event) => this.up(event), { signal });
     canvas.addEventListener("pointerleave", (event) => {
       if (event.isPrimary) this.forget();
-    });
+    }, { signal });
     for (const lost of ["pointercancel", "lostpointercapture"] as const) {
-      canvas.addEventListener(lost, (event) => this.release(event));
+      canvas.addEventListener(lost, (event) => this.release(event), { signal });
     }
     page.addEventListener("visibilitychange", () => {
       if (page.hidden) this.forget();
-    });
+    }, { signal });
     keepWheel(canvas);
+  }
+
+  disconnect(): void {
+    this.listening.abort();
   }
 
   frame(): void {

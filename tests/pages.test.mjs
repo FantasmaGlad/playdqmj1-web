@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -168,6 +169,8 @@ test("the contact file names this site among its addresses and the key that sign
   const contact = readFileSync("public/.well-known/security.txt", "utf8");
   assert.ok(contact.includes(`Canonical: ${ORIGIN}/.well-known/security.txt\n`));
   assert.ok(contact.includes("Encryption: openpgp4fpr:ee53031a96acf37a4650666ee5e2e368f2a1f706\n"));
+  const digest = createHash("sha256").update(contact).digest("hex");
+  assert.equal(digest, "e720b7cfa4e4118cfbd2719d4b8b6d5b9d6d9237eac2da6fb8c2bcc1bd5f1195", "a change needs another signature");
 });
 
 test("the application installed from a page opens that page in its language", () => {

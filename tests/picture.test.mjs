@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import test from "node:test";
 
 import { PictureWatch } from "../build/js/shell/picture-watch.js";
-import { FakePopup } from "./fakes/dom.mjs";
+import { FakePopup, FakeResizeObserver } from "./fakes/dom.mjs";
 import { cached, empty, mountShell } from "./fakes/shell.mjs";
 
 const FRAME_MS = 16;
@@ -10,15 +11,20 @@ const LOST = /^The browser lost the graphics device/;
 
 function watch() {
   const told = [];
+  const stalls = [];
+  let followedMs = 0;
   const picture = new PictureWatch({
     lost: () => told.push("lost"),
-    stalled: () => {},
+    stalled: () => stalls.push(followedMs),
     returned: () => told.push("returned"),
   });
   const follow = (ms, hasPicture) => {
-    for (let past = 0; past < ms; past += 100) picture.follow(100, hasPicture);
+    for (const end = followedMs + ms; followedMs < end;) {
+      followedMs += 100;
+      picture.follow(100, hasPicture);
+    }
   };
-  return { told, picture, follow };
+  return { told, stalls, picture, follow };
 }
 
 async function play(settings = null, answer = cached) {
@@ -45,6 +51,30 @@ test("a picture missing for three seconds is told once, and its steady return to
   assert.deepEqual(told, ["lost", "returned"]);
   follow(100, false);
   assert.deepEqual(told, ["lost", "returned", "lost"]);
+});
+
+test("a missing picture stalls at intervals that double up to thirty seconds, until it holds", () => {
+  const { told, stalls, follow } = watch();
+  follow(140_000, false);
+  assert.deepEqual(stalls, [3_000, 9_000, 21_000, 45_000, 75_000, 105_000, 135_000]);
+  assert.deepEqual(told, ["lost"]);
+  follow(1_000, true);
+  follow(3_000, false);
+  assert.equal(stalls.at(-1), 144_000);
+});
+
+test("a restarted wait begins again at three seconds and delays no message", () => {
+  const { told, stalls, picture, follow } = watch();
+  follow(2_900, false);
+  picture.restart();
+  follow(100, false);
+  assert.deepEqual([told, stalls], [["lost"], []]);
+  follow(2_900, false);
+  assert.deepEqual(stalls, [5_900]);
+  follow(3_000, false);
+  picture.restart();
+  follow(3_000, false);
+  assert.deepEqual(stalls, [5_900, 11_900]);
 });
 
 test("a picture that flashes counts as missing", () => {
@@ -163,7 +193,7 @@ test("a WebGL canvas without a picture is replaced at each loss, then at longer 
   run(1_100);
   for (const first of [2, 5]) {
     session.picture = "returning";
-    for (const [ms, canvases] of [[2_800, first - 1], [400, first], [2_600, first], [400, first + 1], [5_600, first + 1], [400, first + 2]]) {
+    for (const [ms, canvases] of [[2_800, first - 1], [400, first], [5_600, first], [400, first + 1], [11_600, first + 1], [400, first + 2]]) {
       run(ms);
       assert.equal(session.canvases.length, canvases);
     }
@@ -172,6 +202,36 @@ test("a WebGL canvas without a picture is replaced at each loss, then at longer 
     run(1_100);
     assert.deepEqual([dom.panel.hidden, dom.error.textContent], [true, ""]);
   }
+});
+
+test("a canvas that the engine asks for has three seconds before the shell gives another", async () => {
+  const { session, run } = await play();
+  session.picture = "returning";
+  run(1_600);
+  session.picture = "canvas";
+  run(2_800);
+  assert.equal(session.canvases.length, 1);
+  run(400);
+  assert.equal(session.canvases.length, 2);
+});
+
+test("a replaced canvas keeps no listener on the page, no pointer and no size observer", async () => {
+  const { view, session, canvas, run } = await play();
+  const pressed = [];
+  session.pointer_target = () => "menu";
+  session.pointer_down = () => { pressed.push("down"); };
+  const listeners = () => [view, view.document].flatMap((target) => ["visibilitychange", "keydown", "keyup", "blur", "pointerup"].map((type) => getEventListeners(target, type).length));
+  const before = listeners();
+  const observed = FakeResizeObserver.active.size;
+  session.picture = "canvas";
+  run(20_000);
+  assert.equal(session.canvases.length, 3);
+  assert.deepEqual(listeners(), before);
+  assert.equal(FakeResizeObserver.active.size, observed);
+  for (const worn of [canvas, ...session.canvases.slice(0, -1)]) worn.press();
+  assert.deepEqual(pressed, []);
+  session.canvases.at(-1).press();
+  assert.deepEqual(pressed, ["down"]);
 });
 
 test("a WebGL canvas lost before its loss is taken back is replaced too", async () => {
