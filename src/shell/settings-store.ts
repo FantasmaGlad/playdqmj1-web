@@ -1,45 +1,51 @@
-import { type ContractValidator, SETTING_IDS, type SettingId, type Settings } from "./contract.js";
+import type { SettingId } from "./contract.js";
 import { describe } from "./rom-protocol.js";
 
-export const SETTINGS_KEY = "playdqmj1.settings.v0";
+export const SETTINGS_KEY = "playdqmj1.settings";
+
+const MAX_PREFERENCES_BYTES = 4 << 10;
+
+function settingsOf(preferences: string): Map<string, string> {
+  const lines = preferences.split("\n").filter((line) => line.includes("="));
+  return new Map(lines.map((line) => [line.slice(0, line.indexOf("=")), line]));
+}
 
 export class SettingsStore {
+  private known = "";
+
   constructor(
     private readonly storage: () => Storage,
-    private readonly validator: ContractValidator,
     private readonly log: (message: string) => void,
   ) {}
 
-  read(): Partial<Settings> {
+  read(): string {
     try {
-      const json = this.storage().getItem(SETTINGS_KEY);
-      return json === null ? {} : this.accepted(JSON.parse(json));
+      return this.storage().getItem(SETTINGS_KEY) ?? "";
     } catch (error) {
       this.log(`Stored settings ignored: ${describe(error)}`);
-      return {};
+      return "";
     }
   }
 
-  write(settings: Settings): void {
+  adopt(preferences: string): void {
+    this.known = preferences;
+  }
+
+  follow(preferences: string, chosen?: SettingId): void {
+    if (preferences === this.known && chosen === undefined) return;
+    const known = settingsOf(this.known);
+    this.known = preferences;
     try {
-      this.storage().setItem(SETTINGS_KEY, JSON.stringify(settings));
+      const storage = this.storage();
+      const text = storage.getItem(SETTINGS_KEY) ?? "";
+      const stored = settingsOf(text.length <= MAX_PREFERENCES_BYTES ? text : "");
+      const lines = Array.from(settingsOf(preferences), ([id, line]) => {
+        const changed = id === chosen || known.get(id) !== line;
+        return `${changed ? line : (stored.get(id) ?? line)}\n`;
+      });
+      storage.setItem(SETTINGS_KEY, lines.join(""));
     } catch (error) {
       this.log(`Settings not stored: ${describe(error)}`);
     }
-  }
-
-  private accepted(document: unknown): Partial<Settings> {
-    if (typeof document !== "object" || document === null) throw new Error("not an object");
-    const kept: [string, unknown][] = [];
-    for (const [id, value] of Object.entries(document)) {
-      try {
-        if (!SETTING_IDS.includes(id as SettingId)) throw new Error(`unknown setting ${id}`);
-        this.validator.validate(id, value);
-        kept.push([id, value]);
-      } catch (error) {
-        this.log(`Stored setting ignored: ${describe(error)}`);
-      }
-    }
-    return Object.fromEntries(kept);
   }
 }

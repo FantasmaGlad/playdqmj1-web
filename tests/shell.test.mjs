@@ -10,6 +10,7 @@ import { RomClient, RomError } from "../build/js/shell/rom-client.js";
 import { checkRomSize, isRomRequest, MAX_ROM_BYTES, recordName, RomFault } from "../build/js/shell/rom-protocol.js";
 import { surfaceSize } from "../build/js/shell/surface.js";
 import { decodeUtf8 } from "../build/js/shell/text-shim.js";
+import { ENGINE_FILES } from "../scripts/engine-modules.mjs";
 import { FakePort } from "./fakes/port.mjs";
 
 const schema = {
@@ -20,7 +21,7 @@ const schema = {
       properties: {
         mode: { $ref: "#/$defs/mode" },
         prefix: { type: "string", pattern: "^([0-9a-f]{8}|pending)?$" },
-        count: { type: ["integer", "null"], minimum: 0 },
+        count: { type: ["integer", "null"], minimum: 0, maximum: 9 },
         ratio: { type: "number" },
         target: { type: ["array", "null"], items: { type: "number" }, minItems: 3, maxItems: 3 },
       },
@@ -40,6 +41,7 @@ test("the validator accepts documents that follow the schema", () => {
   const validator = new ContractValidator(schema);
   const item = { mode: "adaptive", prefix: "9c6295eb", count: null, ratio: 2, target: [0, 1.5, -2] };
   validator.validate("item", item);
+  for (const count of [0, 9]) validator.validate("item", { ...item, count });
   validator.validate("event", { event: "a" });
   validator.validate("event", { event: "b", item });
   assert.deepEqual(validator.parse("item", JSON.stringify(item)), item);
@@ -51,6 +53,7 @@ test("the validator names the definition and path of each violation", () => {
   const invalid = [
     [{ ...base, mode: "dual" }, /item\.mode: value "dual" not in enum/],
     [{ ...base, count: -1 }, /item\.count: below 0/],
+    [{ ...base, count: 10 }, /item\.count: above 9/],
     [{ ...base, count: 1.5 }, /item\.count: expected integer\|null, got number/],
     [{ ...base, prefix: "PENDING" }, /item\.prefix: does not match/],
     [{ ...base, target: [1, 2] }, /item\.target: fewer than 3 items/],
@@ -70,7 +73,7 @@ test("the validator names the definition and path of each violation", () => {
 
 test("the validator refuses schemas it cannot enforce", () => {
   const refused = [
-    [{ type: "integer", maximum: 3 }, /unsupported schema keyword maximum/],
+    [{ type: "string", maxLength: 3 }, /unsupported schema keyword maxLength/],
     [{ type: "object", properties: { size: { type: "array", items: { type: "string", format: "uri" } } } }, /a\.size\[\]: unsupported schema keyword format/],
     [{ $ref: "#/$defs/b", type: "string" }, /unsupported schema keywords \$ref\+type/],
     [{ type: "object", additionalProperties: { type: "string" } }, /unsupported schema for additionalProperties/],
@@ -100,16 +103,19 @@ test("inherited property names do not escape additionalProperties", () => {
 
 test("the client contract schema validates engine documents when the module is available", (t) => {
   const dir = process.env.PLAYDQMJ1_WASM_DIR;
-  const file = dir ? join(dir, "contract-v0.schema.json") : "";
+  const file = dir ? join(dir, ENGINE_FILES["playdqmj1-contract"]) : "";
   if (!file || !existsSync(file)) {
     t.skip("PLAYDQMJ1_WASM_DIR is not set");
     return;
   }
   const validator = new ContractValidator(JSON.parse(readFileSync(file, "utf8")));
-  validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic", vsync_mode: "unlocked" });
+  validator.validate("settings", {
+    display_mode: "dual_window", picture_format: "auto", quality_preset: "classic", render_resolution: "auto",
+    vsync_mode: "unlocked", frame_limit: "stable", master_volume: "0",
+  });
   validator.validate("ui_event", { event: "setting_changed", setting: "display_mode", value: "dual_window" });
   validator.validate("rom_summary", { region: "eur", game_code: "AJRP", files: 3845, sequences: 120 });
-  assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing vsync_mode/);
+  assert.throws(() => validator.validate("settings", { display_mode: "dual_window", quality_preset: "classic" }), /missing picture_format/);
 });
 
 test("the worklet text decoder follows UTF-8 and replaces malformed sequences", () => {
@@ -126,12 +132,13 @@ test("the worklet text decoder follows UTF-8 and replaces malformed sequences", 
 test("surfaces use device pixels when the browser reports them", () => {
   assert.deepEqual(surfaceSize({ inlineSize: 1261, blockSize: 804 }, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
   assert.deepEqual(surfaceSize(undefined, { inlineSize: 1008.8, blockSize: 643.2 }, 1.25), { width: 1261, height: 804, dpr: 1.25 });
-  assert.deepEqual(surfaceSize(undefined, { inlineSize: 0, blockSize: 0 }, 2), { width: 1, height: 1, dpr: 2 });
+  assert.deepEqual(surfaceSize(undefined, { inlineSize: 0, blockSize: 0 }, 2), { width: 0, height: 0, dpr: 2 });
+  assert.deepEqual(surfaceSize({ inlineSize: 1280, blockSize: 0 }, { inlineSize: 640, blockSize: 0 }, 2), { width: 1280, height: 0, dpr: 2 });
   assert.equal(surfaceSize(undefined, undefined, 1), null);
 });
 
 test("only engine keys are forwarded", () => {
-  for (const code of ["Escape", "F3", "Enter", "ArrowUp", "ArrowRight", "KeyC", "KeyP"]) assert.equal(isEngineKey(code), true);
+  for (const code of ["Escape", "F3", "Enter", "NumpadEnter", "ArrowUp", "ArrowRight", "KeyC", "KeyP"]) assert.equal(isEngineKey(code), true);
   for (const code of ["F5", "Tab", "Digit1", "Space", "ShiftLeft", "KeyCC", "arrowup"]) assert.equal(isEngineKey(code), false);
 });
 

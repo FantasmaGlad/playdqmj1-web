@@ -11,10 +11,14 @@ export interface BoxSize {
 
 export function surfaceSize(devicePixels: BoxSize | undefined, css: BoxSize | undefined, dpr: number): SurfaceSize | null {
   if (devicePixels) {
-    return { width: Math.max(1, Math.round(devicePixels.inlineSize)), height: Math.max(1, Math.round(devicePixels.blockSize)), dpr };
+    return { width: Math.round(devicePixels.inlineSize), height: Math.round(devicePixels.blockSize), dpr };
   }
   if (!css) return null;
-  return { width: Math.max(1, Math.round(css.inlineSize * dpr)), height: Math.max(1, Math.round(css.blockSize * dpr)), dpr };
+  return { width: Math.round(css.inlineSize * dpr), height: Math.round(css.blockSize * dpr), dpr };
+}
+
+function hasPixels({ width, height }: SurfaceSize): boolean {
+  return width > 0 && height > 0;
 }
 
 export class CanvasSizer {
@@ -38,7 +42,7 @@ export class CanvasSizer {
   take(): SurfaceSize | null {
     const size = this.pending;
     this.pending = null;
-    if (size && (this.canvas.width !== size.width || this.canvas.height !== size.height)) {
+    if (size && hasPixels(size) && (this.canvas.width !== size.width || this.canvas.height !== size.height)) {
       this.canvas.width = size.width;
       this.canvas.height = size.height;
     }

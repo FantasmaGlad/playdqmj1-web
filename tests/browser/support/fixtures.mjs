@@ -25,6 +25,12 @@ export class GamePage {
     this.notice = page.locator("#notice");
     this.reload = page.getByRole("button", { name: "Reload" });
     this.retry = page.getByRole("button", { name: "Try the stored ROM again" });
+    this.choosers = 0;
+    page.on("filechooser", () => { this.choosers += 1; });
+  }
+
+  async opensChooser(times = 1) {
+    await expect.poll(() => this.choosers).toBe(times);
   }
 
   async open() {

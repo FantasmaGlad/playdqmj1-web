@@ -28,7 +28,12 @@ export default defineConfig({
         browserName: "firefox",
         headless: !CI,
         launchOptions: {
-          firefoxUserPrefs: { "dom.webgpu.enabled": true, "gfx.webgpu.ignore-blocklist": true, "webgl.force-enabled": true },
+          firefoxUserPrefs: {
+            "dom.webgpu.enabled": true,
+            "gfx.webgpu.ignore-blocklist": true,
+            "webgl.force-enabled": true,
+            "media.volume_scale": "0.0",
+          },
         },
       },
     },

@@ -1,15 +1,21 @@
 export type DisplayModeId = "adaptive" | "classic_ds" | "split_screen" | "dual_window";
 export type QualityPresetId = "ultra" | "high" | "classic";
+export type RenderResolutionId = "auto" | "50" | "67" | "75" | "100" | "150" | "200";
 export type VsyncModeId = "auto" | "unlocked";
+type VolumePercent = 0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 | 90 | 95 | 100;
+export type MasterVolumeId = `${VolumePercent}`;
 
 export interface Settings {
   display_mode: DisplayModeId;
+  picture_format: string;
   quality_preset: QualityPresetId;
+  render_resolution: RenderResolutionId;
   vsync_mode: VsyncModeId;
+  frame_limit: string;
+  master_volume: MasterVolumeId;
 }
 
 export type SettingId = keyof Settings;
-export const SETTING_IDS: readonly SettingId[] = ["quality_preset", "vsync_mode", "display_mode"];
 
 export interface RomSummary {
   region: "eur" | "usa" | "jpn";
@@ -19,18 +25,23 @@ export interface RomSummary {
 }
 
 export interface GpuSummary {
-  backend: string;
+  backend: "webgpu" | "webgl2" | "vulkan" | "metal" | "dx12" | "gles" | "noop";
   adapter: string;
 }
 
 export type DebugSnapshot = Readonly<Record<string, unknown>> & {
   readonly version: string;
   readonly display_mode: DisplayModeId;
-  readonly rom_files: number;
-  readonly rom_indexed_files: number;
+  readonly rom_files: number | null;
+  readonly rom_indexed_files: number | null;
+  readonly fps_mean: number | null;
+  readonly render_percent: number | null;
+  readonly auto_target_ms: number | null;
+  readonly stable_fps: number | null;
 };
 
 export type UiEvent =
+  | { event: "open_rom" }
   | { event: "setting_changed"; setting: SettingId; value: string }
   | { event: "copy_snapshot"; snapshot: DebugSnapshot };
 
@@ -42,6 +53,7 @@ export interface SchemaNode {
   readonly enum?: readonly unknown[];
   readonly pattern?: string;
   readonly minimum?: number;
+  readonly maximum?: number;
   readonly items?: SchemaNode;
   readonly minItems?: number;
   readonly maxItems?: number;
@@ -52,7 +64,7 @@ export interface SchemaNode {
 }
 
 const KEYWORDS: ReadonlySet<string> = new Set<keyof SchemaNode>([
-  "$ref", "type", "enum", "pattern", "minimum", "items", "minItems", "maxItems",
+  "$ref", "type", "enum", "pattern", "minimum", "maximum", "items", "minItems", "maxItems",
   "properties", "required", "additionalProperties", "oneOf",
 ]);
 
@@ -156,6 +168,7 @@ export class ContractValidator {
       fail(`does not match ${node.pattern}`);
     }
     if (typeof value === "number" && node.minimum !== undefined && value < node.minimum) fail(`below ${node.minimum}`);
+    if (typeof value === "number" && node.maximum !== undefined && value > node.maximum) fail(`above ${node.maximum}`);
     if (Array.isArray(value)) this.checkArray(definition, node, value, path, fail);
     if (actual === "object") this.checkObject(definition, node, value as Record<string, unknown>, path, fail);
   }

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import test from "node:test";
 
-import { AudioOutput } from "../build/js/shell/audio.js";
+import { answersLatency, AudioOutput } from "../build/js/shell/audio.js";
 import { said as english } from "./fakes/text.mjs";
 
-function setup(t, { addModule = async () => {}, fetchModule = async () => ({}) } = {}) {
+function setup(t, { addModule = async () => {}, fetchModule = async () => ({}), deviceRate = 48_000, readsLatency = true } = {}) {
   const contexts = [];
   const nodes = [];
   const clock = { now: 0 };
@@ -14,7 +14,8 @@ function setup(t, { addModule = async () => {}, fetchModule = async () => ({}) }
     state = "suspended";
     audioWorklet = { addModule };
     destination = {};
-    constructor() { super(); contexts.push(this); }
+    baseLatency = 0.25;
+    constructor({ sampleRate = deviceRate } = {}) { super(); this.sampleRate = sampleRate; contexts.push(this); }
     change(state) { this.state = state; this.dispatchEvent(new Event("statechange")); }
     async resume() { if (this.state !== "running") this.change("running"); }
     async close() { this.change("closed"); }
@@ -34,29 +35,32 @@ function setup(t, { addModule = async () => {}, fetchModule = async () => ({}) }
   };
   t.after(() => { delete globalThis.AudioContext; delete globalThis.AudioWorkletNode; });
   const queue = [];
+  const sent = [];
   const calls = [];
   const sink = {
-    next_audio_command: () => queue.shift(),
-    report_audio: (words) => { calls.push(["report", ...words]); return words[0] !== 0; },
+    next_audio_command: () => {
+      const message = queue.shift();
+      if (message) sent.push(message);
+      return message;
+    },
+    replay_audio: () => queue.unshift(...sent.splice(0)),
+    report_audio: (words, latency) => { calls.push(["report", ...words, latency]); return words[0] !== 0; },
     clear_audio_report: () => calls.push(["clear"]),
   };
   const said = [];
-  const state = { rom: new Uint8Array([9, 8, 7, 6]) };
   const events = {
     failed: (message, cause) => said.push(english(message, cause)),
     working: () => calls.push(["working"]),
     log: (message) => said.push(`log: ${message}`),
   };
-  const audio = new AudioOutput({ scriptUrl: "/audio.js", fetchModule }, sink, () => state.rom, events);
-  const command = (tag, payload, start = 0, end = 0) => queue.push({
-    tag: () => tag, rom_start: () => start, rom_end: () => end, take_payload: () => new Uint8Array(payload), free() {},
-  });
+  const audio = new AudioOutput({ scriptUrl: "/audio.js", fetchModule }, sink, events, readsLatency);
+  const command = (tag, payload) => queue.push({ tag: () => tag, take_payload: () => new Uint8Array(payload), free() {} });
   const gesture = async (seconds = 0) => {
     clock.now += seconds * 1_000;
     audio.resume();
     await nextTurn();
   };
-  return { audio, contexts, nodes, calls, said, state, command, gesture };
+  return { audio, contexts, nodes, calls, said, queue, command, gesture };
 }
 
 function processorError(message) {
@@ -150,55 +154,82 @@ test("a processor error clears the report, names its cause and rebuilds the same
   const { audio, contexts, nodes, calls, said, command, gesture } = setup(t);
   await gesture();
   command(3, [2]);
-  command(2, [0, 0, 0, 0]);
-  command(1, [], 1, 3);
+  command(5, []);
+  command(2, [8, 7]);
   audio.pump();
-  assert.deepEqual(nodes[0].heard, [[3, [2]], [2, [0, 0, 0, 0]], [1, [8, 7]]]);
+  assert.deepEqual(nodes[0].heard, [[3, [2]], [5, []], [2, [8, 7]]]);
   nodes[0].onprocessorerror(processorError("unreachable"));
   assert.deepEqual(calls.at(-1), ["clear"]);
   assert.deepEqual(said, ["Audio unavailable: unreachable"]);
   nodes[0].port.onmessage({ data: new Uint32Array([1]) });
   assert.deepEqual(calls.at(-1), ["clear"]);
-  command(2, [1, 0, 0, 0]);
+  command(4, [9]);
   audio.pump();
   await gesture();
   audio.pump();
   assert.equal(contexts.length, 2);
-  assert.deepEqual(nodes[1].heard, [[1, [8, 7]], [3, [2]], [2, [0, 0, 0, 0]], [2, [1, 0, 0, 0]]]);
+  assert.deepEqual(nodes[1].heard, [[3, [2]], [5, []], [2, [8, 7]], [4, [9]]]);
 });
 
-test("a replaced ROM never feeds its predecessor's sound archive range", async (t) => {
-  const { audio, contexts, nodes, state, command, gesture } = setup(t);
-  await gesture();
+test("the engine is asked for its sounds before an output exists, which then receives them once", async (t) => {
+  const { audio, nodes, queue, command, gesture } = setup(t);
   command(3, [2]);
-  command(1, [], 0, 4);
+  command(5, []);
   audio.pump();
-  state.rom = new Uint8Array(8);
-  contexts[0].change("closed");
+  assert.equal(queue.length, 0);
   await gesture();
-  assert.deepEqual(nodes[1].heard, [[3, [2]]]);
+  command(2, [8, 7]);
+  audio.pump();
+  assert.deepEqual(nodes[0].heard, [[3, [2]], [5, []], [2, [8, 7]]]);
 });
 
-test("the archive of a ROM replaced while it plays comes back after a failure", async (t) => {
-  const { audio, nodes, state, command, gesture } = setup(t);
+test("a command leaves nothing in the engine and is moved to the processor, not copied", async (t) => {
+  const { audio, nodes, queue, gesture } = setup(t);
   await gesture();
-  command(1, [], 0, 2);
+  const payload = new Uint8Array([8, 7]);
+  let freed = 0;
+  queue.push({ tag: () => 2, take_payload: () => payload, free: () => { freed += 1; } });
   audio.pump();
-  state.rom = new Uint8Array([5, 4, 3, 2, 1]);
-  command(1, [], 1, 3);
-  audio.pump();
-  nodes[0].onprocessorerror(processorError("trap"));
-  await gesture();
-  assert.deepEqual(nodes[1].heard, [[1, [4, 3]]]);
+  assert.deepEqual(nodes[0].heard, [[2, [8, 7]]]);
+  assert.equal(freed, 1);
+  assert.equal(payload.buffer.detached, true);
 });
 
-test("an archive range outside the ROM is refused and announced", async (t) => {
-  const { audio, nodes, said, command, gesture } = setup(t);
+test("an output faster than the synthesizer follows is opened again at its fastest rate", async (t) => {
+  const { contexts, nodes, gesture } = setup(t, { deviceRate: 384_000 });
   await gesture();
-  command(1, [], 2, 5);
-  audio.pump();
-  assert.deepEqual(nodes[0].heard, []);
-  assert.deepEqual(said, ["Sound archive outside the loaded ROM"]);
+  assert.deepEqual(contexts.map(({ sampleRate, state }) => [sampleRate, state]), [[384_000, "closed"], [192_000, "running"]]);
+  assert.equal(nodes[0].context, contexts[1]);
+});
+
+test("the latency is never read outside Chromium, where the read can freeze the page, and its absence is explained", async (t) => {
+  const { contexts, nodes, calls, said, gesture } = setup(t, { readsLatency: false });
+  await gesture();
+  const reads = [];
+  for (const name of ["baseLatency", "outputLatency", "getOutputTimestamp"]) {
+    Object.defineProperty(contexts[0], name, { get: () => { reads.push(name); return 0.5; } });
+  }
+  nodes[0].port.onmessage({ data: new Uint32Array([1]) });
+  assert.deepEqual(calls.find(([name]) => name === "report"), ["report", 1, undefined]);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(said, ["log: Audio latency not measured: outside Chromium, reading it can freeze the page"]);
+});
+
+test("only a browser that names Chromium is asked for its latency", () => {
+  const brands = (...names) => ({ userAgentData: { brands: names.map((brand) => ({ brand, version: "1" })) } });
+  assert.equal(answersLatency(brands("Not A Brand", "Chromium")), true);
+  assert.equal(answersLatency(brands("Other")), false);
+  assert.equal(answersLatency({ userAgent: "Mozilla/5.0 Gecko/20100101 Firefox/162.0" }), false);
+});
+
+test("a report carries the latency of the output, or none where the browser hides it", async (t) => {
+  const { contexts, nodes, calls, gesture } = setup(t);
+  await gesture();
+  nodes[0].port.onmessage({ data: new Uint32Array([1]) });
+  contexts[0].outputLatency = 0.5;
+  nodes[0].port.onmessage({ data: new Uint32Array([1]) });
+  const latencies = calls.filter(([name]) => name === "report").map((report) => report.at(-1));
+  assert.deepEqual(latencies, [undefined, 0.75]);
 });
 
 test("a context closed while its worklet loads never receives a node", async (t) => {

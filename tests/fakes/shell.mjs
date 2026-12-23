@@ -17,6 +17,7 @@ const settings = {
   display_mode: { type: "string", enum: ["adaptive", "classic_ds", "split_screen", "dual_window"] },
   quality_preset: { type: "string", enum: ["classic", "high", "ultra"] },
   vsync_mode: { type: "string", enum: ["auto", "unlocked"] },
+  master_volume: { type: "string", enum: ["0", "50", "100"] },
 };
 const schema = {
   $defs: {
@@ -31,8 +32,8 @@ const schema = {
 export class FakeStorage {
   items = new Map();
 
-  constructor(document = null) {
-    if (document !== null) this.setItem(SETTINGS_KEY, typeof document === "string" ? document : JSON.stringify(document));
+  constructor(settings = null) {
+    if (settings !== null) this.setItem(SETTINGS_KEY, settings);
   }
 
   getItem(key) {
@@ -47,8 +48,12 @@ export class FakeStorage {
     this.items.delete(key);
   }
 
-  get document() {
-    return JSON.parse(this.getItem(SETTINGS_KEY));
+  get settings() {
+    return this.getItem(SETTINGS_KEY);
+  }
+
+  set settings(text) {
+    this.setItem(SETTINGS_KEY, text);
   }
 }
 
@@ -67,14 +72,20 @@ export function mountShell(answer, stored = null, storage = new FakeStorage(stor
   const status = new StatusView(dom, text, view);
   const log = [];
   const validator = new ContractValidator(schema);
-  const settings = new SettingsStore(() => storage, validator, (message) => log.push(message));
+  const settings = new SettingsStore(() => storage, (message) => log.push(message));
+  const chooser = { opened: 0, refusal: null };
+  const chooseRom = () => {
+    if (chooser.refusal) throw chooser.refusal;
+    chooser.opened += 1;
+  };
   const stoppedCopy = new StoppedCopy(() => storage, (message) => log.push(message));
   const loader = new RomLoader(new RomClient(() => new FakePort(answer)), validator, view.navigator.storage, stoppedCopy, romStatus(status, () => {}));
-  const shell = new Shell({ session, canvas: new FakeElement(), status, loader, validator, settings, text, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
+  const canvas = new FakeElement();
+  const shell = new Shell({ session, canvas, status, loader, chooseRom, validator, settings, text, audio: { scriptUrl: "/audio.js", fetchModule: async () => ({}) } }, view);
   const start = async () => {
     const restored = loader.restore();
     await shell.start();
     await restored;
   };
-  return { view, session, dom, shell, loader, start, storage, log };
+  return { view, canvas, session, dom, shell, loader, chooser, start, storage, log };
 }

@@ -21,6 +21,7 @@ export interface ShellText {
   readonly copy_failed: string;
   readonly bottom_window: string;
   readonly bottom_screen: string;
+  readonly chooser_refused: string;
   readonly dual_needs_webgpu: string;
   readonly dual_needs_gpu: string;
   readonly dual_blocked: string;
@@ -28,7 +29,6 @@ export interface ShellText {
   readonly dual_surface_failed: string;
   readonly audio_unavailable: string;
   readonly audio_report_rejected: string;
-  readonly audio_archive_outside: string;
 }
 
 export interface LeagueNames {

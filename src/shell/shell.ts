@@ -1,14 +1,13 @@
 import type { PlayDqmj1Session } from "playdqmj1-wasm";
 
 import type { ShellText } from "../locales/text.ts";
-import { type AudioAssets, AudioOutput } from "./audio.js";
+import { answersLatency, type AudioAssets, AudioOutput } from "./audio.js";
 import type { BridgeHost } from "./bridge.js";
 import {
   type ContractValidator,
   type DebugSnapshot,
   type DisplayModeId,
   type GpuSummary,
-  SETTING_IDS,
   type SettingId,
   type Settings,
   type UiEvent,
@@ -16,6 +15,7 @@ import {
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
+import { PointerInput, type PointerTarget } from "./pointer.js";
 import type { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
 import type { SettingsStore } from "./settings-store.js";
@@ -23,7 +23,8 @@ import type { StatusView } from "./status-view.js";
 import { CanvasSizer } from "./surface.js";
 
 const DUAL: DisplayModeId = "dual_window";
-const DUAL_BACKEND = "BrowserWebGpu";
+const SINGLE: DisplayModeId = "adaptive";
+const DUAL_BACKEND: GpuSummary["backend"] = "webgpu";
 
 export interface ShellParts {
   readonly session: PlayDqmj1Session;
@@ -34,18 +35,20 @@ export interface ShellParts {
   readonly audio: AudioAssets;
   readonly settings: SettingsStore;
   readonly text: ShellText;
+  chooseRom(): void;
 }
 
-export class Shell implements KeyTarget, BridgeHost {
+export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   private readonly session: PlayDqmj1Session;
   private readonly status: StatusView;
   private readonly sizer: CanvasSizer;
+  private readonly pointer: PointerInput;
   private readonly dual: DualWindow;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
-  private lastCpuMs = 0;
-  private backend: string | null = null;
+  private backend: GpuSummary["backend"] | null = null;
   private displayMode: DisplayModeId;
+  private engineStopped = false;
 
   constructor(
     private readonly parts: ShellParts,
@@ -54,16 +57,19 @@ export class Shell implements KeyTarget, BridgeHost {
     this.session = parts.session;
     this.status = parts.status;
     this.sizer = new CanvasSizer(parts.canvas, view);
+    this.pointer = new PointerInput(parts.canvas, view.document, this);
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
-      closed: () => void this.setSetting("display_mode", "adaptive"),
+      closed: () => void this.setSetting("display_mode", SINGLE),
       failed: (message, cause = "") => this.status.fail("display", message, { cause }),
     }, parts.text);
-    this.audio = new AudioOutput(parts.audio, this.session, () => parts.loader.bytes, {
+    this.audio = new AudioOutput(parts.audio, this.session, {
       failed: (message, cause) => this.status.fail("audio", message, { cause }),
       working: () => this.status.resolve("audio"),
       log: (message) => view.console.warn(message),
-    });
+    }, answersLatency(view.navigator));
+    this.session.restore_preferences(parts.settings.read());
+    parts.settings.adopt(this.session.preferences());
     this.displayMode = this.settings().display_mode;
     this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
   }
@@ -73,8 +79,6 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   async start(): Promise<void> {
-    const stored = this.parts.settings.read();
-    this.restore(stored, SETTING_IDS.filter((id) => id !== "display_mode"));
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     try {
@@ -83,8 +87,8 @@ export class Shell implements KeyTarget, BridgeHost {
     } catch (error) {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
     }
-    this.restore(stored, ["display_mode"]);
     bindKeyboard(this.view, this);
+    this.parts.canvas.addEventListener("pointerup", () => this.displayGesture());
     this.loop.start();
     this.parts.loader.attach(this.session);
   }
@@ -93,21 +97,46 @@ export class Shell implements KeyTarget, BridgeHost {
     return this.parts.loader.open(file);
   }
 
-  keyDown(code: string): void {
-    const json = this.session.key_down(code);
-    if (json !== undefined) this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
+  keyDown(code: string, repeat: boolean, command: boolean, shift: boolean): boolean {
+    return this.answer(this.session.key_down(code, repeat, command, shift));
   }
 
   keyUp(code: string): void {
     this.session.key_up(code);
   }
 
+  focusLost(): void {
+    this.session.focus_lost();
+  }
+
   capturesKeys(): boolean {
     return this.session.is_menu_open();
   }
 
+  takesPointer(): boolean {
+    return !this.engineStopped && this.session.is_menu_open();
+  }
+
+  pointerMove(x: number, y: number): void {
+    this.session.pointer_move(x, y);
+  }
+
+  pointerLeave(): void {
+    this.session.pointer_leave();
+  }
+
+  pointerDown(): void {
+    this.answer(this.session.pointer_down());
+  }
+
   gesture(): void {
     this.audio.resume();
+  }
+
+  displayGesture(): void {
+    if (this.engineStopped || this.displayMode !== DUAL || this.dual.isOpen) return;
+    if (!this.view.navigator.userActivation.isActive) return;
+    if (!this.openDual()) this.showSingle();
   }
 
   settings(): Settings {
@@ -116,16 +145,13 @@ export class Shell implements KeyTarget, BridgeHost {
 
   setSetting(setting: SettingId, value: string): boolean {
     const applied = this.applySetting(setting, value);
-    if (applied) this.parts.settings.write(this.settings());
+    if (applied) this.parts.settings.follow(this.session.preferences(), setting);
     return applied;
   }
 
   private applySetting(setting: SettingId, value: string): boolean {
     if (setting === "display_mode" && value === DUAL && !this.openDual()) return false;
-    const applied =
-      setting === "display_mode" ? this.session.set_display_mode(value)
-      : setting === "quality_preset" ? this.session.set_quality(value)
-      : this.session.set_vsync(value);
+    const applied = this.session.set_setting(setting, value);
     if (applied && setting === "display_mode") this.displayChanged();
     return applied;
   }
@@ -135,22 +161,33 @@ export class Shell implements KeyTarget, BridgeHost {
   }
 
   private frame(dt: number): void {
-    const start = performance.now();
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
+    this.pointer.frame();
     this.dual.frame();
     this.audio.pump();
-    this.session.tick_frame(dt, this.lastCpuMs);
-    this.lastCpuMs = performance.now() - start;
+    this.session.tick_frame(dt);
+    this.parts.settings.follow(this.session.preferences());
     this.status.play(this.session.is_rom_ready());
   }
 
   private stopped(error: unknown): void {
+    this.engineStopped = true;
     this.parts.loader.engineLost();
     this.status.fail("engine", "engine_stopped", { cause: describe(error) });
   }
 
+  private answer(json: string | undefined): boolean {
+    if (json === undefined) return false;
+    this.handle(this.parts.validator.parse<UiEvent>("ui_event", json));
+    return true;
+  }
+
   private handle(event: UiEvent): void {
+    if (event.event === "open_rom") {
+      this.chooseRom();
+      return;
+    }
     if (event.event === "copy_snapshot") {
       this.view.navigator.clipboard.writeText(JSON.stringify(event.snapshot)).then(
         () => this.status.say("copied"),
@@ -159,16 +196,20 @@ export class Shell implements KeyTarget, BridgeHost {
       return;
     }
     if (event.setting === "display_mode") {
-      if (event.value !== DUAL || this.openDual()) this.displayChanged();
-      else this.session.set_display_mode(this.displayMode);
+      if (event.value === DUAL && !this.openDual()) {
+        this.session.set_setting("display_mode", this.displayMode);
+        return;
+      }
+      this.displayChanged();
     }
-    this.parts.settings.write(this.settings());
+    this.parts.settings.follow(this.session.preferences(), event.setting);
   }
 
-  private restore(stored: Partial<Settings>, ids: readonly SettingId[]): void {
-    for (const id of ids) {
-      const value = stored[id];
-      if (value !== undefined && !this.applySetting(id, value)) this.view.console.warn(`Stored ${id} ${value} was refused`);
+  private chooseRom(): void {
+    try {
+      this.parts.chooseRom();
+    } catch (error) {
+      this.status.say("chooser_refused", { cause: describe(error) });
     }
   }
 
@@ -177,6 +218,12 @@ export class Shell implements KeyTarget, BridgeHost {
     if (this.backend === null) this.status.fail("display", "dual_needs_gpu");
     else this.status.fail("display", "dual_needs_webgpu", { backend: this.backend });
     return false;
+  }
+
+  private showSingle(): void {
+    this.session.set_setting("display_mode", SINGLE);
+    this.parts.settings.adopt(this.session.preferences());
+    this.displayMode = SINGLE;
   }
 
   private displayChanged(): void {

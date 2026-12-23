@@ -1,3 +1,4 @@
+import { keepWheel } from "./pointer.js";
 import { describe } from "./rom-protocol.js";
 import type { ShellText } from "../locales/text.ts";
 import type { CausedMessage } from "./status-view.js";
@@ -40,9 +41,13 @@ export class DualWindow {
     private readonly text: Pick<ShellText, "bottom_window" | "bottom_screen">,
   ) {}
 
+  get isOpen(): boolean {
+    return this.popup !== null && !this.popup.closed;
+  }
+
   open(): boolean {
-    if (this.popup && !this.popup.closed) {
-      this.popup.focus();
+    if (this.isOpen) {
+      this.popup?.focus();
       return true;
     }
     const popup = this.opener.open(POPUP_URL, POPUP_NAME, POPUP_FEATURES) as (Window & typeof globalThis) | null;
@@ -86,10 +91,12 @@ export class DualWindow {
     page.documentElement.lang = this.opener.document.documentElement.lang;
     page.title = this.text.bottom_window;
     canvas.ariaLabel = this.text.bottom_screen;
+    keepWheel(canvas);
     const sizer = new CanvasSizer(canvas, popup);
-    sizer.take();
+    const size = sizer.take();
     try {
       this.surface.attach_secondary_canvas(canvas);
+      if (size) this.surface.resize_secondary(size.width, size.height);
       this.sizer = sizer;
       this.page = page;
       this.events.attached(popup);

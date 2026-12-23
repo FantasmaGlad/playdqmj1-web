@@ -76,6 +76,7 @@ export const FR: Locale = {
     copy_failed: "Échec de la copie : {cause}",
     bottom_window: "Écran du bas de PlayDQMJ1",
     bottom_screen: "Écran du bas",
+    chooser_refused: "Le navigateur n’a pas ouvert le sélecteur de fichiers. {cause}",
     dual_needs_webgpu: "La double fenêtre demande WebGPU, l’affichage emploie {backend}",
     dual_needs_gpu: "La double fenêtre demande WebGPU, et aucun processeur graphique n’est disponible",
     dual_blocked: "La double fenêtre demande d’autoriser les fenêtres surgissantes pour ce site",
@@ -83,7 +84,6 @@ export const FR: Locale = {
     dual_surface_failed: "La surface de la seconde fenêtre a échoué : {cause}",
     audio_unavailable: "Son indisponible : {cause}",
     audio_report_rejected: "Le moteur a refusé le relevé audio",
-    audio_archive_outside: "L’archive sonore est hors de la ROM chargée",
   },
   portal: {
     loading: "Chargement des résultats…",

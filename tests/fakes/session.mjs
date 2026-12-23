@@ -1,5 +1,9 @@
-const DISPLAY_MODES = ["adaptive", "classic_ds", "split_screen", "dual_window"];
-const QUALITIES = ["classic", "high", "ultra"];
+const VALUES = {
+  display_mode: ["adaptive", "classic_ds", "split_screen", "dual_window"],
+  quality_preset: ["classic", "high", "ultra"],
+  vsync_mode: ["auto", "unlocked"],
+  master_volume: ["0", "50", "100"],
+};
 
 export class FakeSession {
   ready = false;
@@ -7,8 +11,8 @@ export class FakeSession {
   frames = [];
   secondary = [];
   secondarySize = null;
-  settings = { display_mode: "adaptive", quality_preset: "ultra", vsync_mode: "auto" };
-  gpu = async () => JSON.stringify({ backend: "BrowserWebGpu", adapter: "" });
+  settings = { display_mode: "adaptive", quality_preset: "ultra", vsync_mode: "auto", master_volume: "100" };
+  gpu = async () => JSON.stringify({ backend: "webgpu", adapter: "" });
 
   version() {
     return "0.1.0";
@@ -27,6 +31,7 @@ export class FakeSession {
   resize() {}
   resize_secondary() {}
   next_audio_command() {}
+  replay_audio() {}
 
   report_audio() {
     return true;
@@ -35,6 +40,7 @@ export class FakeSession {
   clear_audio_report() {}
   key_down() {}
   key_up() {}
+  focus_lost() {}
 
   probe_gpu_for_canvas() {
     return this.gpu();
@@ -68,21 +74,18 @@ export class FakeSession {
     return true;
   }
 
-  set_display_mode(mode) {
-    if (!DISPLAY_MODES.includes(mode)) return false;
-    this.settings.display_mode = mode;
+  set_setting(id, value) {
+    if (!VALUES[id]?.includes(value)) return false;
+    this.settings[id] = value;
     return true;
   }
 
-  set_quality(preset) {
-    if (!QUALITIES.includes(preset)) return false;
-    this.settings.quality_preset = preset;
-    return true;
+  preferences() {
+    return Object.entries(this.settings).map(([id, value]) => `${id}=${value}\n`).join("");
   }
 
-  set_vsync(mode) {
-    this.settings.vsync_mode = mode;
-    return true;
+  restore_preferences(text) {
+    for (const line of text.split("\n")) this.set_setting(...line.split("="));
   }
 
   settings_json() {

@@ -4,8 +4,10 @@ export class FakeElement extends EventTarget {
   files = [];
 
   getBoundingClientRect() {
-    return { width: 10, height: 10 };
+    return { left: 0, top: 0, width: 10, height: 10 };
   }
+
+  setPointerCapture() {}
 
   click() {
     this.dispatchEvent(new Event("click"));
@@ -15,7 +17,18 @@ export class FakeElement extends EventTarget {
 export class FakeResizeObserver {
   static active = new Set();
 
-  observe() {
+  constructor(callback) {
+    this.callback = callback;
+  }
+
+  static report(canvas, width, height) {
+    const box = [{ inlineSize: width, blockSize: height }];
+    const watching = [...FakeResizeObserver.active].filter((observer) => observer.canvas === canvas);
+    for (const { callback } of watching) callback([{ devicePixelContentBoxSize: box, contentBoxSize: box }]);
+  }
+
+  observe(canvas) {
+    this.canvas = canvas;
     FakeResizeObserver.active.add(this);
   }
 
@@ -35,8 +48,9 @@ export class FakeWindow extends EventTarget {
   document = Object.assign(new EventTarget(), { hidden: false, documentElement: { lang: "fr" } });
   performance = globalThis.performance;
   console = { info() {}, error() {}, warn() {} };
-  navigator = { storage: { persist: async () => true } };
+  navigator = { storage: { persist: async () => true }, userActivation: { isActive: true } };
   popup = null;
+  opened = 0;
   reloads = 0;
   location = { reload: () => { this.reloads += 1; } };
   frames = [];
@@ -55,6 +69,7 @@ export class FakeWindow extends EventTarget {
   }
 
   open() {
+    this.opened += 1;
     return this.popup?.window ?? null;
   }
 

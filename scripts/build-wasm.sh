@@ -49,7 +49,7 @@ build_modules() {
     "--remap-path-prefix=$client=/client"
   )
   RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER='' CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}") cargo build \
-    -p playdqmj1-wasm -p playdqmj1-worklet --target wasm32-unknown-unknown --release --locked \
+    -p playdqmj1-wasm -p playdqmj1-worklet --target wasm32-unknown-unknown --profile web --locked \
     --target-dir "$target"
 }
 
@@ -58,12 +58,12 @@ build_modules() {
 mkdir "$staged"
 for module in playdqmj1_wasm playdqmj1_worklet; do
   "$tools/$bindgen/wasm-bindgen" --target web --out-dir "$staged" \
-    "$target/wasm32-unknown-unknown/release/$module.wasm"
+    "$target/wasm32-unknown-unknown/web/$module.wasm"
   "$tools/$binaryen/bin/wasm-opt" -Oz --strip-debug --enable-bulk-memory \
     --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
     --enable-reference-types --enable-multivalue "$staged/${module}_bg.wasm" -o "$staged/${module}_bg.wasm"
 done
-cp "$client/schema/contract-v0.schema.json" "$staged/"
+cp "$client/schema/contract-v1.schema.json" "$staged/"
 "$scripts/check-local-paths.sh" "$cargo_home:$sysroot:$client:$tools" "$staged"/*.*
 node "$scripts/engine-licenses.mjs" "$client" "$staged/licenses"
 

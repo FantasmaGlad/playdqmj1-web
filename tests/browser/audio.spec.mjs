@@ -16,6 +16,18 @@ const MORTAL_PROCESSOR = `{
 }
 `;
 
+const BUSY_PROCESSOR = `{
+  const { registerProcessor } = globalThis;
+  globalThis.registerProcessor = (name, Processor) => registerProcessor(name, class extends Processor {
+    process(inputs, outputs) {
+      for (let step = 0; step < 300000; step += 1) this.busy = Math.sqrt(step);
+      return super.process(inputs, outputs);
+    }
+  });
+}
+`;
+const VISITS = 8;
+
 async function play(game, rom) {
   await game.page.addInitScript(() => {
     const { connect } = AudioNode.prototype;
@@ -86,6 +98,22 @@ test("sound comes back with its sequence and quality after its processor dies", 
   await touch(game);
   await expect.poll(() => heard(game)).toBe(true);
   expect((await game.snapshot()).audio_interpolation).toBe(audio_interpolation);
+});
+
+test("the page keeps answering each time a busy synthesizer starts", async ({ game, page, rom, site, browserName }) => {
+  site.prepend(WORKLET, BUSY_PROCESSOR);
+  await play(game, rom);
+  await game.kept(rom);
+  for (let visit = 0; visit < VISITS; visit += 1) {
+    await page.reload();
+    await expect(game.panel).toBeHidden();
+    await touch(game);
+    await expect.poll(() => heard(game)).toBe(true);
+  }
+  const { audio_latency_ms, unavailable } = await game.snapshot();
+  const cause = unavailable.find(({ field }) => field === "audio_latency_ms")?.cause;
+  if (browserName === "chromium") expect(audio_latency_ms).toBeGreaterThan(0);
+  else expect([audio_latency_ms, cause]).toEqual([null, "no_playback_timestamp"]);
 });
 
 test("a held key asks for the missing audio script once", async ({ game, rom, site }) => {
