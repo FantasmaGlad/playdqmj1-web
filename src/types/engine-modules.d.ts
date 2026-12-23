@@ -41,6 +41,9 @@ declare module "playdqmj1-wasm" {
     is_menu_open(): boolean;
     debug_snapshot_json(): string;
     probe_gpu_for_canvas(canvas: HTMLCanvasElement): Promise<string>;
+    has_picture(): boolean;
+    wants_canvas(): boolean;
+    replace_canvas(canvas: HTMLCanvasElement): void;
     attach_secondary_canvas(canvas: HTMLCanvasElement): boolean;
     detach_secondary_canvas(): void;
   }

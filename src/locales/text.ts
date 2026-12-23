@@ -3,6 +3,7 @@ export interface ShellText {
   readonly engine_start_failed: string;
   readonly engine_stopped: string;
   readonly gpu_unavailable: string;
+  readonly picture_lost: string;
   readonly prompt: string;
   readonly reading: string;
   readonly indexing: string;
@@ -27,6 +28,7 @@ export interface ShellText {
   readonly dual_blocked: string;
   readonly dual_no_canvas: string;
   readonly dual_surface_failed: string;
+  readonly dual_lost: string;
   readonly audio_unavailable: string;
   readonly audio_report_rejected: string;
 }

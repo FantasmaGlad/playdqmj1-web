@@ -9,7 +9,7 @@ function run() {
   view.performance = { now: () => 100 };
   const frames = [];
   const errors = [];
-  const loop = new FrameLoop(view, (dt) => frames.push(dt), (error) => errors.push(error));
+  const loop = new FrameLoop(view, (dt, isShown) => frames.push(isShown ? dt : [dt]), (error) => errors.push(error));
   const hide = (hidden) => {
     view.document.hidden = hidden;
     view.document.dispatchEvent(new Event("visibilitychange"));
@@ -55,4 +55,63 @@ test("a failing frame stops the loop and reports its cause", () => {
   view.frame(116);
   view.frame(132);
   assert.deepEqual(errors, ["unreachable"]);
+});
+
+test("a browser that calls no frame for a second is followed by a timer until it calls again", () => {
+  const { view, frames, loop } = run();
+  loop.start();
+  view.frame(116);
+  view.silence(1_099);
+  assert.deepEqual(frames, [16]);
+  view.silence(1_100);
+  view.silence(1_200);
+  assert.deepEqual(frames, [16, [984], [100]]);
+  view.frame(1_216);
+  view.silence(1_300);
+  assert.deepEqual(frames, [16, [984], [100], 16]);
+});
+
+test("a browser frame older than the timer adds no time", () => {
+  const { view, frames, loop } = run();
+  loop.start();
+  view.silence(1_600);
+  view.frame(1_584);
+  view.frame(1_616);
+  assert.deepEqual(frames, [[1_500], 0, 16]);
+});
+
+test("a hidden page is not followed by the timer, nor right after it is shown", () => {
+  const { view, frames, loop, hide } = run();
+  loop.start();
+  hide(true);
+  view.silence(60_000);
+  hide(false);
+  view.silence(60_999);
+  assert.deepEqual(frames, []);
+  view.silence(61_000);
+  view.silence(61_100);
+  assert.deepEqual(frames, [[100]]);
+});
+
+test("a page opened in the background is not followed before it is shown", () => {
+  const { view, frames, loop, hide } = run();
+  hide(true);
+  loop.start();
+  view.silence(5_000);
+  assert.deepEqual(frames, []);
+  hide(false);
+  view.frame(5_016);
+  view.frame(5_032);
+  assert.deepEqual(frames, [16]);
+});
+
+test("a frame that fails in the timer ends the loop once", () => {
+  const { view, errors } = run();
+  const calls = [];
+  const fail = () => { calls.push("frame"); throw new Error("unreachable"); };
+  new FrameLoop(view, fail, (error) => errors.push(error.message)).start();
+  view.silence(1_100);
+  view.silence(1_200);
+  view.frame(1_216);
+  assert.deepEqual([errors, calls, view.watches.size, view.frames.length], [["unreachable"], ["frame"], 0, 0]);
 });

@@ -2,12 +2,29 @@ export class FakeElement extends EventTarget {
   hidden = false;
   textContent = "";
   files = [];
+  isConfigured = true;
+  contextKind = null;
+  next = null;
 
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 10, height: 10 };
   }
 
   setPointerCapture() {}
+
+  getContext(kind) {
+    this.contextKind ??= kind;
+    if (this.contextKind !== kind) return null;
+    return kind === "webgpu" ? { unconfigure: () => { this.isConfigured = false; } } : {};
+  }
+
+  cloneNode() {
+    return Object.assign(new FakeElement(), { id: this.id });
+  }
+
+  replaceWith(next) {
+    this.next = next;
+  }
 
   press(timeStamp = 0) {
     const mouse = { isPrimary: true, pointerId: 1, pointerType: "mouse", button: 0, clientX: 4, clientY: 5 };
@@ -64,6 +81,7 @@ export class FakeWindow extends EventTarget {
   location = { reload: () => { this.reloads += 1; } };
   frames = [];
   timers = [];
+  watches = new Set();
 
   requestAnimationFrame(callback) {
     this.frames.push(callback);
@@ -75,6 +93,20 @@ export class FakeWindow extends EventTarget {
 
   clearTimeout(id) {
     this.timers[id - 1] = null;
+  }
+
+  setInterval(callback) {
+    this.watches.add(callback);
+    return callback;
+  }
+
+  clearInterval(callback) {
+    this.watches.delete(callback);
+  }
+
+  silence(now) {
+    this.performance = { now: () => now };
+    for (const callback of this.watches) callback();
   }
 
   open() {

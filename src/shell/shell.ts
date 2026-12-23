@@ -16,6 +16,7 @@ import {
 import { DualWindow } from "./dual-window.js";
 import { FrameLoop } from "./frame-loop.js";
 import { bindKeyboard, type KeyTarget } from "./keyboard.js";
+import { PictureWatch } from "./picture-watch.js";
 import { PointerInput, type PointerTarget } from "./pointer.js";
 import type { RomLoader } from "./rom-loader.js";
 import { describe } from "./rom-protocol.js";
@@ -26,6 +27,7 @@ import { CanvasSizer } from "./surface.js";
 const DUAL: DisplayModeId = "dual_window";
 const SINGLE: DisplayModeId = "adaptive";
 const DUAL_BACKEND: GpuSummary["backend"] = "webgpu";
+const SPARE_BACKEND: GpuSummary["backend"] = "webgl2";
 
 type EngineState = "starting" | "running" | "stopped";
 
@@ -44,8 +46,10 @@ export interface ShellParts {
 export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   private readonly session: PlayDqmj1Session;
   private readonly status: StatusView;
-  private readonly sizer: CanvasSizer;
-  private readonly pointer: PointerInput;
+  private readonly picture: PictureWatch;
+  private canvas: HTMLCanvasElement;
+  private sizer: CanvasSizer;
+  private pointer: PointerInput;
   private readonly dual: DualWindow;
   private readonly audio: AudioOutput;
   private readonly loop: FrameLoop;
@@ -59,8 +63,13 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
   ) {
     this.session = parts.session;
     this.status = parts.status;
-    this.sizer = new CanvasSizer(parts.canvas, view);
-    this.pointer = new PointerInput(parts.canvas, view.document, this);
+    this.canvas = parts.canvas;
+    this.sizer = new CanvasSizer(this.canvas, view);
+    this.pointer = new PointerInput(this.canvas, view.document, this);
+    this.picture = new PictureWatch({
+      lost: () => this.status.fail("picture", "picture_lost"),
+      returned: () => this.status.resolve("picture"),
+    });
     this.dual = new DualWindow(this.session, view, {
       attached: (popup) => bindKeyboard(popup, this),
       closed: () => void this.setSetting("display_mode", SINGLE),
@@ -74,7 +83,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     this.session.restore_preferences(parts.settings.read());
     parts.settings.adopt(this.session.preferences());
     this.displayMode = this.settings().display_mode;
-    this.loop = new FrameLoop(view, (dt) => this.frame(dt), (error) => this.stopped(error));
+    this.loop = new FrameLoop(view, (dt, isShown) => this.frame(dt, isShown), (error) => this.stopped(error));
   }
 
   get version(): string {
@@ -85,7 +94,7 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     try {
-      const summary = await this.session.probe_gpu_for_canvas(this.parts.canvas);
+      const summary = await this.session.probe_gpu_for_canvas(this.canvas);
       this.backend = this.parts.validator.parse<GpuSummary>("gpu_summary", summary).backend;
     } catch (error) {
       this.status.fail("gpu", "gpu_unavailable", { cause: describe(error) });
@@ -169,15 +178,53 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
     return this.parts.validator.parse<DebugSnapshot>("debug_snapshot", this.session.debug_snapshot_json());
   }
 
-  private frame(dt: number): void {
+  private frame(dt: number, isShown: boolean): void {
+    if (this.session.wants_canvas()) this.replaceCanvas();
     const size = this.sizer.take();
     if (size) this.session.resize(size.width, size.height, size.dpr);
     this.pointer.frame();
     this.dual.frame();
     this.audio.pump();
     this.session.tick_frame(dt);
-    this.parts.settings.follow(this.session.preferences());
+    if (this.backend !== null) this.followPicture(dt, isShown);
+    if (this.parts.settings.follow(this.session.preferences())) this.followDisplay();
     this.status.play(this.session.is_rom_ready());
+  }
+
+  private followPicture(dt: number, isShown: boolean): void {
+    const hasPicture = this.session.has_picture();
+    if (!isShown && !hasPicture) this.releaseCanvas();
+    this.picture.follow(dt, hasPicture);
+  }
+
+  private releaseCanvas(): void {
+    if (this.backend === "webgpu") this.canvas.getContext("webgpu")?.unconfigure();
+  }
+
+  private replaceCanvas(): void {
+    const worn = this.canvas;
+    this.releaseCanvas();
+    this.view.console.warn(`The graphics device did not come back on ${this.backend}, trying ${SPARE_BACKEND} on another canvas`);
+    this.canvas = worn.cloneNode() as HTMLCanvasElement;
+    worn.replaceWith(this.canvas);
+    this.sizer.disconnect();
+    this.sizer = new CanvasSizer(this.canvas, this.view);
+    this.pointer = new PointerInput(this.canvas, this.view.document, this);
+    this.backend = SPARE_BACKEND;
+    if (this.displayMode === DUAL) this.leaveDual();
+    this.session.replace_canvas(this.canvas);
+  }
+
+  private leaveDual(): void {
+    this.showSingle();
+    this.dual.close();
+    this.refuseDual();
+  }
+
+  private followDisplay(): void {
+    if (this.displayMode !== DUAL || this.settings().display_mode === DUAL) return;
+    this.displayChanged();
+    this.status.fail("display", "dual_lost");
   }
 
   private stopped(error: unknown): void {
@@ -224,9 +271,13 @@ export class Shell implements KeyTarget, PointerTarget, BridgeHost {
 
   private openDual(): boolean {
     if (this.backend === DUAL_BACKEND) return this.dual.open();
+    this.refuseDual();
+    return false;
+  }
+
+  private refuseDual(): void {
     if (this.backend === null) this.status.fail("display", "dual_needs_gpu");
     else this.status.fail("display", "dual_needs_webgpu", { backend: this.backend });
-    return false;
   }
 
   private showSingle(): void {

@@ -8,11 +8,11 @@ type EnglishText = typeof EN.shell;
 
 export type ShellMessage = keyof ShellText;
 export type CausedMessage = Holding<EnglishText, "cause">;
-export type ErrorSource = "engine" | "gpu" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio" | "display";
+export type ErrorSource = "engine" | "gpu" | "picture" | "stored_rom" | "held_rom" | "rom" | "storage" | "audio" | "display";
 
-const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu"];
+const RELOAD_NEEDED: readonly ErrorSource[] = ["engine", "gpu", "picture"];
 const BLOCKING: readonly ErrorSource[] = [...RELOAD_NEEDED, "stored_rom"];
-const BESIDE_PROGRESS: readonly ErrorSource[] = ["storage", "audio", "display"];
+const BESIDE_PROGRESS: readonly ErrorSource[] = ["picture", "storage", "audio", "display"];
 
 export interface StatusDom {
   readonly panel: HTMLElement;

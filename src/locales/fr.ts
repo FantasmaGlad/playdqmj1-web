@@ -57,6 +57,8 @@ export const FR: Locale = {
     engine_start_failed: "Le moteur n’a pas démarré : {cause}",
     engine_stopped: "Le moteur s’est arrêté : {cause}",
     gpu_unavailable: "Processeur graphique indisponible : {cause}",
+    picture_lost:
+      "Le navigateur a perdu le processeur graphique, et le jeu n’a plus d’image. Rechargez la page si l’image ne revient pas.",
     prompt: "Ouvrez une ROM de Dragon Quest Monsters: Joker pour commencer",
     reading: "Lecture de la ROM",
     indexing: "Lecture de {game} ({files} fichiers)",
@@ -82,6 +84,7 @@ export const FR: Locale = {
     dual_blocked: "La double fenêtre demande d’autoriser les fenêtres surgissantes pour ce site",
     dual_no_canvas: "La seconde fenêtre n’a pas de surface pour l’écran du bas",
     dual_surface_failed: "La surface de la seconde fenêtre a échoué : {cause}",
+    dual_lost: "La fenêtre du bas a perdu son image, le jeu revient donc à une seule fenêtre",
     audio_unavailable: "Son indisponible : {cause}",
     audio_report_rejected: "Le moteur a refusé le relevé audio",
   },
