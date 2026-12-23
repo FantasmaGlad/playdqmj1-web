@@ -152,6 +152,22 @@ test("a stopped engine opens no window", async () => {
   assert.equal(view.opened, 0);
 });
 
+test("a key reaches the engine with all that was held or repeated", async () => {
+  const { view, session, start } = mountShell(cached);
+  await start();
+  const pressed = [];
+  session.key_down = (...press) => { pressed.push(press); };
+  const press = (code, more) => view.dispatchEvent(Object.assign(new Event("keydown"), { code, repeat: false, ctrlKey: false, metaKey: false, shiftKey: false, ...more }));
+  press("ArrowRight", { shiftKey: true });
+  press("ArrowRight", { repeat: true });
+  press("KeyO", { ctrlKey: true });
+  assert.deepEqual(pressed, [
+    ["ArrowRight", false, false, true],
+    ["ArrowRight", true, false, false],
+    ["KeyO", false, true, false],
+  ]);
+});
+
 test("the engine asks the page for a ROM, and a refused file chooser is explained", async () => {
   const { session, shell, start, chooser, dom, view } = mountShell(cached);
   await start();
