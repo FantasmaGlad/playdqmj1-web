@@ -280,7 +280,7 @@ test("manual pages require an explicit refresh after a rate limit", async (t) =>
   refresh.click();
   await nextTick();
   assert.equal(fetch.mock.callCount(), 2);
-  assert.match(results.children[0].textContent, /unavailable/);
+  assert.match(results.children[0].textContent, /This page is empty: the server does not record matches yet\./);
 });
 
 test("status panel loads both summaries and preserves stale notices", async (t) => {

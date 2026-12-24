@@ -13,7 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://play.dqmj1.wiki/ja/"><b>遊ぶ</b></a> ·
+  動作：お持ちの ROM の読み込み、モデル表示、音楽再生、設定。<br>
+  未対応：戦闘、探索、セーブ。<br>
+  予定：戦闘、一人用のゲーム、オンライン対戦、リプレイ。
+</p>
+
+<p align="center">
+  <a href="https://play.dqmj1.wiki/ja/"><b>ビューアを開く</b></a> ·
   <a href="https://play.dqmj1.wiki/ja/leaderboards">ランキング</a> ·
   <a href="https://play.dqmj1.wiki/ja/replays">リプレイ</a> ·
   <a href="https://play.dqmj1.wiki/ja/status">稼働状況</a> ·
@@ -29,7 +35,7 @@
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="ライセンス：MIT"></a>
 </p>
 
-このページで ROM を開くと、モデルの表示、音楽の再生、設定ができます。バトルはまだ遊べません。ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
+ゲームのデータは含まれていません。プレイヤーは自分の ROM を開き、その ROM が端末の外に出ることはありません。
 
 ## 開発に参加する
 

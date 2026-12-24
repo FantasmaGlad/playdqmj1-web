@@ -61,7 +61,7 @@ function preload(url: string): string {
 }
 
 export function renderGame(locale: Locale, assets: Assets): string {
-  const { title, description, heading, lead, screen, engine_needed, reload, retry, open } = locale.play;
+  const { title, description, heading, lead, progress, screen, engine_needed, reload, retry, open } = locale.play;
   const script = assetUrl(assets, "/assets/shell.js");
   const links = [
     '<link rel="manifest" href="/manifest.webmanifest">',
@@ -76,6 +76,9 @@ export function renderGame(locale: Locale, assets: Assets): string {
 <canvas id="screen" aria-label="${escape(screen)}"></canvas>
 <section id="panel" class="panel" aria-labelledby="title">
 <h1 id="title">${escape(heading)}</h1>
+<ul class="progress">
+${progress.map((line) => `<li>${escape(line)}</li>`).join("\n")}
+</ul>
 <p id="status" role="status" aria-live="polite"></p>
 <noscript>${escape(engine_needed)}</noscript>
 <p id="error" class="error" role="alert" hidden></p>
