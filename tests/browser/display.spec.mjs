@@ -322,7 +322,7 @@ test("without JavaScript the page explains what it needs", async ({ browser, sit
   await page.goto(site.origin);
   const message = page.locator("#panel noscript");
   await expect(message).toBeVisible();
-  expect(await message.innerText()).toBe("Enable JavaScript and WebAssembly to run the game.");
+  expect(await message.innerText()).toBe("Enable JavaScript and WebAssembly to run the viewer.");
   await expect(page.locator("#status")).toBeEmpty();
   await page.close();
 });

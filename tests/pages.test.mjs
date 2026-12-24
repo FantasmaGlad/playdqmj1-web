@@ -201,3 +201,21 @@ test("the game page says what it needs without scripts, and the second screen ho
   assert.equal(capture(FILES.get("secondary.html"), /<canvas id="bottom-screen"[^>]* aria-label="([^"]+)">/), "Bottom screen");
   assert.equal(capture(FILES.get("secondary.html"), /<title>([^<]+)<\/title>/), "PlayDQMJ1 bottom screen");
 });
+
+test("the game page says what works, what does not and what is planned before it asks for a ROM", () => {
+  for (const { locale, html } of PAGES.filter((page) => page.path === "/")) {
+    const before = html.slice(html.indexOf('<section id="panel"'), html.indexOf("<button"));
+    assert.ok(html.indexOf("<button") < html.indexOf('class="file-btn"'));
+    assert.deepEqual([...before.matchAll(/<li>([^<]+)<\/li>/g)].map(([, line]) => line), locale.play.progress, locale.lang);
+  }
+  const notes = readFileSync(".github/release/notes.md", "utf8");
+  assert.ok(notes.startsWith(`${LOCALES[0].play.progress.join("<br>\n")}\n\n`));
+});
+
+test("each README gives the state of the page before its first link to the viewer", () => {
+  for (const locale of LOCALES) {
+    const text = readFileSync(locale.lang === "en" ? "README.md" : `docs/README.${locale.lang}.md`, "utf8").replaceAll("\u00a0", " ");
+    const place = text.indexOf(`  ${locale.play.progress.join("<br>\n  ").replaceAll("\u00a0", " ")}\n</p>`);
+    assert.ok(place > 0 && place < text.indexOf('href="https://play.dqmj1.wiki'), locale.lang);
+  }
+});

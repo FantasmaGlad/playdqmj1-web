@@ -26,26 +26,34 @@ export const FR: Locale = {
   play: {
     title: "PlayDQMJ1 | Ouvrez votre ROM de Dragon Quest Monsters: Joker",
     description:
-      "Les monstres et la musique de Dragon Quest Monsters: Joker dans votre navigateur, depuis votre propre ROM. Elle reste sur votre appareil.",
+      "Visionneuse des modèles et de la musique de Dragon Quest Monsters: Joker. Aucun combat n’est encore jouable. Votre ROM reste sur votre appareil.",
     heading: "PlayDQMJ1",
     lead: "Déposez une ROM de Dragon Quest Monsters: Joker sur la page. Échap ouvre les réglages, F3 affiche les diagnostics.",
+    progress: [
+      "Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.",
+      "Pas encore : combats, exploration, sauvegardes.",
+      "Prévu : combats, jeu en solo, matchs en ligne, replays.",
+    ],
     screen: "Écran de jeu",
-    engine_needed: "Activez JavaScript et WebAssembly pour lancer le jeu.",
+    engine_needed: "Activez JavaScript et WebAssembly pour lancer la visionneuse.",
     reload: "Recharger",
     retry: "Réessayer la ROM enregistrée",
     open: "Ouvrir une ROM",
   },
   leaderboards: {
     title: "Classements | PlayDQMJ1",
-    description: "Les 500 meilleurs joueurs de chaque ligue classée de PlayDQMJ1 : note, bilan et dernière équipe gagnante.",
+    description:
+      "Page vide tant qu’aucun match en ligne n’est jouable, puis les 500 meilleurs joueurs de chaque ligue classée de PlayDQMJ1.",
     heading: "Classements",
-    lead: "Les 500 meilleurs joueurs de chaque ligue. L’équipe affichée donne les numéros d’espèce de la dernière victoire classée.",
+    lead:
+      "Les matchs en ligne, pas encore jouables, rempliront cette page avec les 500 meilleurs joueurs de chaque ligue. L’équipe affichée donne les numéros d’espèce de la dernière victoire classée.",
   },
   replays: {
     title: "Rediffusions | PlayDQMJ1",
-    description: "Enregistrements publics des matchs de PlayDQMJ1. Le serveur n’en garde aucun actuellement.",
+    description:
+      "Page vide tant que les matchs de PlayDQMJ1 ne sont ni jouables en ligne ni enregistrés, puis leurs enregistrements publics.",
     heading: "Rediffusions",
-    lead: "Enregistrements publics des matchs, quand le serveur les garde.",
+    lead: "Les matchs en ligne, pas encore jouables, rempliront cette page avec leurs enregistrements publics.",
   },
   status: {
     title: "État du serveur | PlayDQMJ1",
@@ -113,14 +121,14 @@ export const FR: Locale = {
     board: {
       label: "Classement, ligue {league}",
       headings: ["Rang", "Joueur et identifiant de ligue", "Note", "Victoires", "Défaites", "Nuls", "Dernière équipe gagnante"],
-      empty: "Aucun match classé dans cette ligue.",
+      empty: "Cette page est vide : aucun match classé n’a été joué dans cette ligue.",
       no_lineup: "Aucune équipe",
     },
     replays: {
       label: "Rediffusions publiques",
       headings: ["ID", "Ligue", "Joueurs", "Tours", "Fichier"],
-      unavailable: "L’enregistrement des matchs est indisponible. Il n’y a aucun fichier à télécharger.",
-      empty: "Aucune rediffusion publique.",
+      unavailable: "Cette page est vide : le serveur n’enregistre pas encore les matchs.",
+      empty: "Cette page est vide : aucun match n’a d’enregistrement public.",
       versus: "contre",
       download: "Télécharger",
       download_label: "Télécharger la rediffusion {id}",

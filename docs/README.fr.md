@@ -13,7 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://play.dqmj1.wiki/fr/"><b>Jouer</b></a> ·
+  Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.<br>
+  Pas encore : combats, exploration, sauvegardes.<br>
+  Prévu : combats, jeu en solo, matchs en ligne, replays.
+</p>
+
+<p align="center">
+  <a href="https://play.dqmj1.wiki/fr/"><b>Ouvrir la visionneuse</b></a> ·
   <a href="https://play.dqmj1.wiki/fr/leaderboards">Classements</a> ·
   <a href="https://play.dqmj1.wiki/fr/replays">Rediffusions</a> ·
   <a href="https://play.dqmj1.wiki/fr/status">État</a> ·
@@ -29,7 +35,7 @@
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="Licence : MIT"></a>
 </p>
 
-La page ouvre une ROM et montre ses modèles, sa musique et ses réglages. Aucun combat n'est encore jouable. Aucune donnée du jeu n'est incluse : chaque joueur ouvre sa propre ROM, qui reste sur son appareil.
+Aucune donnée du jeu n'est incluse : chaque joueur ouvre sa propre ROM, qui reste sur son appareil.
 
 ## Contribuer
 

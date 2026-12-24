@@ -13,7 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://play.dqmj1.wiki"><b>Play</b></a> ·
+  Works: opens your ROM, shows its models, plays its music, settings.<br>
+  Not yet: battles, exploration, saves.<br>
+  Planned: battles, the solo game, online matches, replays.
+</p>
+
+<p align="center">
+  <a href="https://play.dqmj1.wiki"><b>Open the viewer</b></a> ·
   <a href="https://play.dqmj1.wiki/leaderboards">Leaderboards</a> ·
   <a href="https://play.dqmj1.wiki/replays">Replays</a> ·
   <a href="https://play.dqmj1.wiki/status">Status</a> ·
@@ -29,7 +35,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License: MIT"></a>
 </p>
 
-The page opens a ROM and shows its models, its music and its settings. No battle can be played yet. No game data is included: players open their own ROM, which stays on their device.
+No game data is included: players open their own ROM, which stays on their device.
 
 ## Contributing
 

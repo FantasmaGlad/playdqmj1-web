@@ -26,26 +26,33 @@ export const EN = {
   play: {
     title: "PlayDQMJ1 | Open your Dragon Quest Monsters: Joker ROM",
     description:
-      "The monsters and the music of Dragon Quest Monsters: Joker in your browser, from your own ROM. The ROM stays on your device.",
+      "Viewer for the models and the music of Dragon Quest Monsters: Joker. No battle can be played yet. Your ROM stays on your device.",
     heading: "PlayDQMJ1",
     lead: "Drop a Dragon Quest Monsters: Joker ROM on the page. Escape opens the settings, F3 shows the diagnostics.",
+    progress: [
+      "Works: opens your ROM, shows its models, plays its music, settings.",
+      "Not yet: battles, exploration, saves.",
+      "Planned: battles, the solo game, online matches, replays.",
+    ],
     screen: "Game screen",
-    engine_needed: "Enable JavaScript and WebAssembly to run the game.",
+    engine_needed: "Enable JavaScript and WebAssembly to run the viewer.",
     reload: "Reload",
     retry: "Try the stored ROM again",
     open: "Open ROM",
   },
   leaderboards: {
     title: "Leaderboards | PlayDQMJ1",
-    description: "Top 500 players of each PlayDQMJ1 ranked league, with rating, record and last winning lineup.",
+    description: "Empty until online matches can be played, then the top 500 players of each PlayDQMJ1 ranked league.",
     heading: "Leaderboards",
-    lead: "Top 500 players per league. Each lineup lists species IDs from the player’s last ranked win.",
+    lead:
+      "Online matches, not playable yet, will fill this page with the top 500 players of each league. Each lineup lists species IDs from the player’s last ranked win.",
   },
   replays: {
     title: "Replays | PlayDQMJ1",
-    description: "Public recordings of PlayDQMJ1 matches. The server records none at present.",
+    description:
+      "Empty until PlayDQMJ1 matches can be played online and recorded, then the public recordings of those matches.",
     heading: "Replays",
-    lead: "Public recordings of matches, when the server keeps them.",
+    lead: "Online matches, not playable yet, will fill this page with their public recordings.",
   },
   status: {
     title: "Server status | PlayDQMJ1",
@@ -113,14 +120,14 @@ export const EN = {
     board: {
       label: "{league} leaderboard",
       headings: ["Rank", "Player and league ID", "Rating", "Wins", "Losses", "Draws", "Last winning lineup"],
-      empty: "No ranked matches recorded in this league.",
+      empty: "This page is empty: no ranked match has been played in this league.",
       no_lineup: "No lineup",
     },
     replays: {
       label: "Public replays",
       headings: ["ID", "League", "Players", "Turns", "File"],
-      unavailable: "Replay recording is unavailable. There are no files to download.",
-      empty: "No public replays are available.",
+      unavailable: "This page is empty: the server does not record matches yet.",
+      empty: "This page is empty: no match has a public recording.",
       versus: "vs",
       download: "Download",
       download_label: "Download replay {id}",

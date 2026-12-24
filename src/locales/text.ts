@@ -117,6 +117,7 @@ export interface Locale {
   readonly report: string;
   readonly security: string;
   readonly play: PageText & {
+    readonly progress: readonly [string, string, string];
     readonly screen: string;
     readonly engine_needed: string;
     readonly reload: string;
