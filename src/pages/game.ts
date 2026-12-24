@@ -73,6 +73,7 @@ export function renderGame(locale: Locale, assets: Assets): string {
   ];
   return `${renderHead({ locale, path: PATH, title, description, links })}
 <body>
+<main>
 <canvas id="screen" aria-label="${escape(screen)}"></canvas>
 <section id="panel" class="panel" aria-labelledby="title">
 <h1 id="title">${escape(heading)}</h1>
@@ -89,6 +90,7 @@ ${progress.map((line) => `<li>${escape(line)}</li>`).join("\n")}
 ${portalLinks(locale)}
 ${renderFooter(locale, PATH)}
 </section>
+</main>
 <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
 ${dataBlock('type="application/json" id="text"', locale.shell)}
 <script type="module" src="${script}"></script>

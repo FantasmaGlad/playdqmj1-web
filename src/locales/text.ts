@@ -113,9 +113,17 @@ export interface Locale {
   readonly missing: string;
   readonly share: { readonly title: string; readonly lines: readonly string[] };
   readonly rights: string;
-  readonly source: string;
-  readonly report: string;
-  readonly security: string;
+  readonly project: {
+    readonly about: string;
+    readonly source: string;
+    readonly copy: string;
+    readonly decompilation: string;
+    readonly music: string;
+    readonly packages: string;
+    readonly contribute: string;
+    readonly report: string;
+    readonly problem: string;
+  };
   readonly play: PageText & {
     readonly progress: readonly [string, string, string];
     readonly screen: string;

@@ -134,7 +134,19 @@ test("a page says that the project is unofficial and leads to its home, its sour
     assert.ok(footer.includes(`<p>${locale.rights}</p>`));
     for (const holder of ["ARMOR PROJECT", "BIRD STUDIO", "SQUARE ENIX", "SUGIYAMA KOBO"]) assert.ok(locale.rights.includes(holder), holder);
     const home = locale.lang === "en" ? "/" : `/${locale.lang}/`;
-    for (const href of [`https://dqmj1.wiki${home}`, `https://reverse.dqmj1.wiki${home}`, `https://music.dqmj1.wiki${home}`, `https://packages.dqmj1.wiki${home}`, REPOSITORY, `${REPOSITORY}/issues/new/choose`, `https://security.dqmj1.wiki${home}`]) assert.ok(footer.includes(`<a href="${href}">`), href);
+    const { about, source, copy, decompilation, music, packages, contribute, report, problem } = locale.project;
+    const links = [...footer.slice(footer.indexOf("</nav>")).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, label]) => [href, label]);
+    assert.deepEqual(links, [
+      [`https://dqmj1.wiki${home}project/`, about],
+      [REPOSITORY, source],
+      ["https://codeberg.org/FantasmaGlad/playdqmj1-client", copy],
+      [`https://reverse.dqmj1.wiki${home}`, decompilation],
+      [`https://music.dqmj1.wiki${home}`, music],
+      [`https://packages.dqmj1.wiki${home}`, packages],
+      [`${REPOSITORY}/blob/main/docs/CONTRIBUTING.md`, contribute],
+      [`https://security.dqmj1.wiki${home}`, report],
+      [`${REPOSITORY}/issues/new/choose`, problem],
+    ]);
   }
 });
 
@@ -196,6 +208,7 @@ test("the site ships no image but its icon and those of a shared link", () => {
 
 test("the game page says what it needs without scripts, and the second screen holds one canvas", () => {
   for (const { locale, html } of PAGES.filter((page) => page.path === "/")) {
+    assert.equal(capture(html, /<main>([^]*)<\/main>/).match(/<canvas id="screen"|<section id="panel"/g).length, 2);
     const panel = capture(html, /<section id="panel"[^>]*>([^]*?)<\/section>/);
     assert.match(panel, new RegExp(`<noscript>[^]*${locale.play.engine_needed}[^]*</noscript>`));
   }

@@ -47,7 +47,7 @@ export const checks: [
 function compile(schema) {
   const dir = "build/contract-types";
   mkdirSync(dir, { recursive: true });
-  const types = Object.entries(schema.$defs).map(([name, node]) => `type ${pascal(name)} = ${typeText(node)};`);
+  const types = Object.entries(schema.$defs).map(([name, node]) => `export type ${pascal(name)} = ${typeText(node)};`);
   const imports = 'import type * as contract from "../../src/shell/contract.js";\n';
   writeFileSync(join(dir, "check.ts"), `${imports}${types.join("\n")}\n${ASSERTIONS}`);
   const compilerOptions = { noEmit: true, rootDir: "../.." };

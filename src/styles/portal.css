@@ -117,7 +117,7 @@ table {
 th,
 td {
   text-align: right;
-  border-bottom: 1px solid #bdbdbd;
+  border-bottom: 1px solid var(--line);
   padding: 0.75rem 0.65rem;
   white-space: nowrap;
 }

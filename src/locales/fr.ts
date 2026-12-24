@@ -19,10 +19,18 @@ export const FR: Locale = {
   missing: "Cette page n’existe pas.",
   share: { title: "PlayDQMJ1", lines: ["Les monstres et la musique de", "Dragon Quest Monsters: Joker"] },
   rights:
-    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et, pour la musique, SUGIYAMA KOBO.",
-  source: "Code source",
-  report: "Signaler un problème",
-  security: "Sécurité",
+    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker et sa musique appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO.",
+  project: {
+    about: "À propos du projet",
+    source: "Code source",
+    copy: "Copie de secours sur Codeberg",
+    decompilation: "Décompilation",
+    music: "Atelier de musique",
+    packages: "Paquets",
+    contribute: "Contribuer",
+    report: "Signaler une faille",
+    problem: "Signaler un problème",
+  },
   play: {
     title: "PlayDQMJ1 | Ouvrez votre ROM de Dragon Quest Monsters: Joker",
     description:
