@@ -29,6 +29,7 @@ const SITE = {
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json", REVALIDATED, "{}"],
   "/assets/shell-0.js": ["assets/shell-0.js", "application/javascript", IMMUTABLE, "void 0;"],
   "/assets/engine-0.wasm": ["assets/engine-0.wasm", "application/wasm", IMMUTABLE, "\0asm"],
+  "/favicon.ico": ["favicon.ico", "image/x-icon", REVALIDATED, "icon"],
   "/share/en.png": ["share/en.png", "image/png", REVALIDATED, "image"],
   "/robots.txt": ["robots.txt", "text/plain", HOURLY, "User-agent: *\n"],
   "/sitemap.xml": ["sitemap.xml", "text/xml", HOURLY, "<urlset />"],

@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, LOCALES } from "../locales/index.ts";
 import type { Locale } from "../locales/text.ts";
+import { FAVICON } from "./favicon.ts";
 
 export const ORIGIN = "https://play.dqmj1.wiki";
 export const REPOSITORY = "https://github.com/FantasmaGlad/playdqmj1-client";
@@ -8,6 +9,8 @@ export const PROJECT = "https://dqmj1.wiki";
 export const ROM_MAP = "https://reverse.dqmj1.wiki";
 export const MUSIC = "https://music.dqmj1.wiki";
 export const PACKAGES = "https://packages.dqmj1.wiki";
+export const EMPTY_VIEWS: ReadonlySet<string> = new Set(["/leaderboards", "/replays"]);
+const HIDDEN = '<meta name="robots" content="noindex">';
 const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 export type Assets = Readonly<Record<string, string>>;
@@ -87,10 +90,12 @@ export function renderHead(head: Head): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}">`,
+    ...(EMPTY_VIEWS.has(path) ? [HIDDEN] : []),
     `<link rel="canonical" href="${urlOf(locale, path)}">`,
     ...alternates(path),
     ...sharing(head),
     ...shareImage(locale),
+    ...FAVICON,
     ...links,
     "</head>",
   ].join("\n");
@@ -103,8 +108,9 @@ export function renderHiddenHead(title: string, links: readonly string[]): strin
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="robots" content="noindex">',
+    HIDDEN,
     `<title>${escape(title)}</title>`,
+    ...FAVICON,
     ...links,
     "</head>",
   ].join("\n");

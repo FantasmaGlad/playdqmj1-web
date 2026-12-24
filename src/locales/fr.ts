@@ -32,7 +32,7 @@ export const FR: Locale = {
     progress: [
       "Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.",
       "Pas encore : combats, exploration, sauvegardes.",
-      "Prévu : combats, jeu en solo, matchs en ligne, replays.",
+      "Prévu : combats, jeu en solo, matchs en ligne, rediffusions.",
     ],
     screen: "Écran de jeu",
     engine_needed: "Activez JavaScript et WebAssembly pour lancer la visionneuse.",
@@ -51,7 +51,7 @@ export const FR: Locale = {
   replays: {
     title: "Rediffusions | PlayDQMJ1",
     description:
-      "Page vide tant que les matchs de PlayDQMJ1 ne sont ni jouables en ligne ni enregistrés, puis leurs enregistrements publics.",
+      "Page vide tant que les matchs de PlayDQMJ1 ne sont pas jouables en ligne et enregistrés, puis leurs enregistrements publics.",
     heading: "Rediffusions",
     lead: "Les matchs en ligne, pas encore jouables, rempliront cette page avec leurs enregistrements publics.",
   },

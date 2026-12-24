@@ -18,6 +18,7 @@ const ASSETS = {
   wasm: "/assets/engine-A.wasm", worklet: "/assets/worklet-A.wasm",
 };
 const PATHS = ["/", "/leaderboards", "/replays", "/status"];
+const EMPTY = ["/leaderboards", "/replays"];
 const FILES = new Map(renderPages(ASSETS).map(({ file, html }) => [file, html]));
 
 function pathOf({ lang }, path) {
@@ -72,13 +73,13 @@ test("a page has a title and a description of its own, repeated in a shared link
   assert.equal(new Set(descriptions).size, PAGES.length);
   for (const text of titles) assert.ok(text.includes("PlayDQMJ1") && text.length <= 60, text);
   for (const text of descriptions) assert.ok(text.length >= 45 && text.length <= 160, `${text.length} ${text}`);
-  for (const [index, { locale, address, html }] of PAGES.entries()) {
+  for (const [index, { locale, path, address, html }] of PAGES.entries()) {
     assert.equal(property(html, "og:title"), titles[index]);
     assert.equal(property(html, "og:description"), descriptions[index]);
     assert.equal(property(html, "og:url"), `${ORIGIN}${address}`);
     assert.equal(property(html, "og:locale"), locale.territory);
     assert.equal(property(html, "og:site_name"), "PlayDQMJ1");
-    assert.doesNotMatch(html, /noindex/);
+    assert.equal(html.includes('<meta name="robots" content="noindex">'), EMPTY.includes(path), address);
   }
 });
 
@@ -93,12 +94,12 @@ test("the address of the site alone describes the site and the game it is about"
   ]);
 });
 
-test("the site map lists the page of every language and leaves the others out", (t) => {
+test("the site map lists the pages with something to say in every language and leaves the others out", (t) => {
   const out = mkdtempSync(join(tmpdir(), "playdqmj1-crawl-"));
   t.after(() => rmSync(out, { recursive: true, force: true }));
   writeCrawlFiles(out);
   const urls = [...readFileSync(join(out, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  assert.deepEqual(urls.toSorted(), PAGES.map(({ address }) => `${ORIGIN}${address}`).toSorted());
+  assert.deepEqual(urls.toSorted(), PAGES.filter(({ path }) => !EMPTY.includes(path)).map(({ address }) => `${ORIGIN}${address}`).toSorted());
   assert.deepEqual(urls, [...ADDRESSES]);
   const robots = readFileSync(join(out, "robots.txt"), "utf8");
   assert.equal(robots, `User-agent: *\nAllow: /\nDisallow: /ws\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
@@ -187,9 +188,9 @@ test("a text cannot leave the element or the block that holds it", () => {
   assert.deepEqual(JSON.parse(block.slice(block.indexOf(">") + 1, block.lastIndexOf("<"))), { title: "</script><script>" });
 });
 
-test("the site ships no image but those of a shared link", () => {
+test("the site ships no image but its icon and those of a shared link", () => {
   const shipped = readdirSync("public", { recursive: true });
-  assert.deepEqual(shipped.filter((file) => /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i.test(file)).toSorted(), LOCALES.map(({ lang }) => `share/${lang}.png`));
+  assert.deepEqual(shipped.filter((file) => /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i.test(file)).toSorted(), ["favicon.ico", "icon.png", ...LOCALES.map(({ lang }) => `share/${lang}.png`)]);
   assert.equal("icons" in JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")), false);
 });
 
@@ -210,6 +211,23 @@ test("the game page says what works, what does not and what is planned before it
   }
   const notes = readFileSync(".github/release/notes.md", "utf8");
   assert.ok(notes.startsWith(`${LOCALES[0].play.progress.join("<br>\n")}\n\n`));
+});
+
+test("a page without content says that it is empty, why, and what will fill it, in every language", () => {
+  const words = {
+    en: { empty: /^This page is empty: /, until: /^Empty until /, later: /, not playable yet, will fill this page/ },
+    fr: { empty: /^Cette page est vide\u00a0: /, until: /^Page vide tant qu/, later: /, pas encore jouables, rempliront cette page/ },
+    ja: { empty: /^このページは空です。/, until: /このページは空です。その後、/, later: /オンライン対戦はまだできません。対戦が始まると、/ },
+  };
+  for (const { locale, path, html } of PAGES.filter((page) => EMPTY.includes(page.path))) {
+    const { empty, until, later } = words[locale.lang];
+    const { board, replays } = textOf(html);
+    for (const text of [board.empty, replays.empty, replays.unavailable]) assert.match(text, empty, locale.lang);
+    const { description, lead } = locale[path.slice(1)];
+    assert.match(description, until, locale.lang);
+    assert.match(lead, later, locale.lang);
+    assert.ok(html.includes(`<p>${escape(lead)}</p>`), locale.lang);
+  }
 });
 
 test("each README gives the state of the page before its first link to the viewer", () => {
