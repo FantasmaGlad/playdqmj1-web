@@ -98,6 +98,7 @@ export const JA: Locale = {
     update_failed: "更新できませんでした。最後に取得できた結果を表示しています。",
     outdated: "古い結果です。",
     updated: "最終更新：",
+    changed: "最後の変化：",
     leagues: { vanilla: "バニラ", untested: "未検証" },
     errors: {
       unreachable: "サーバーに接続できませんでした。「更新」を押して、もう一度お試しください。",

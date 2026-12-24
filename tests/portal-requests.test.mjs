@@ -300,6 +300,7 @@ test("status panel loads both summaries and preserves stale notices", async (t) 
   assert.equal(message.textContent, "");
   assert.equal(results.children[1].children[0].children[1].textContent, "Degraded");
   assert.match(results.children[3].children[0].textContent, /Outdated/);
+  assert.deepEqual([0, 3].map((at) => results.children[at].children.filter((child) => typeof child === "string").at(-1)), ["Last change ", "Last updated "]);
   const words = (node) => (typeof node === "string" ? [node] : [node.textContent, ...node.children.flatMap(words)].filter(Boolean));
   assert.deepEqual(words(results.children.at(-1)).slice(-6), ["Vanilla", "501", "900", "Untested", "34", "56"]);
 });

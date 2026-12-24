@@ -34,12 +34,12 @@ function table(label: string, headings: readonly string[], rows: (string | numbe
   return region;
 }
 
-function freshness(text: PortalText, updatedAt: string, stale: boolean): HTMLElement {
+function freshness(text: PortalText, updatedAt: string, stale: boolean, label = text.updated): HTMLElement {
   const line = node("p");
   if (stale) line.append(node("strong", `${text.outdated} `));
   const time = node("time", updatedAt.replace("T", " ").replace("Z", " UTC"));
   time.dateTime = updatedAt;
-  line.append(`${text.updated} `, time);
+  line.append(`${label} `, time);
   return line;
 }
 
@@ -89,7 +89,7 @@ export function statusResults(text: PortalText, status: ServerStatus): HTMLEleme
     item.append(node("dt", key), node("dd", String(value)));
     list.append(item);
   }
-  return [freshness(text, status.updatedAt, false), list];
+  return [freshness(text, status.updatedAt, false, text.changed), list];
 }
 
 export function statsResults(text: PortalText, stats: Stats): HTMLElement[] {
