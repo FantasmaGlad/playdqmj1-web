@@ -7,6 +7,7 @@ export const SECURITY = "https://security.dqmj1.wiki";
 export const PROJECT = "https://dqmj1.wiki";
 export const ROM_MAP = "https://reverse.dqmj1.wiki";
 export const MUSIC = "https://music.dqmj1.wiki";
+export const PACKAGES = "https://packages.dqmj1.wiki";
 const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 export type Assets = Readonly<Record<string, string>>;
@@ -120,6 +121,7 @@ export function renderFooter(locale: Locale, path: string): string {
     `<a href="${PROJECT}${home}">dqmj1.wiki</a>`,
     `<a href="${ROM_MAP}${home}">reverse.dqmj1.wiki</a>`,
     `<a href="${MUSIC}${home}">music.dqmj1.wiki</a>`,
+    `<a href="${PACKAGES}${home}">packages.dqmj1.wiki</a>`,
     `<a href="${REPOSITORY}">${escape(locale.source)}</a>`,
     `<a href="${REPOSITORY}/issues/new/choose">${escape(locale.report)}</a>`,
     `<a href="${SECURITY}${home}">${escape(locale.security)}</a>`,
