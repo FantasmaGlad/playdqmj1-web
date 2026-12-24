@@ -1,13 +1,17 @@
 import { DEFAULT_LOCALE, LOCALES } from "../locales/index.ts";
 import type { Locale } from "../locales/text.ts";
+import { FAVICON } from "./favicon.ts";
 
 export const ORIGIN = "https://play.dqmj1.wiki";
 export const REPOSITORY = "https://github.com/FantasmaGlad/playdqmj1-client";
-export const SECURITY = "https://security.dqmj1.wiki";
-export const PROJECT = "https://dqmj1.wiki";
-export const ROM_MAP = "https://reverse.dqmj1.wiki";
-export const MUSIC = "https://music.dqmj1.wiki";
-export const PACKAGES = "https://packages.dqmj1.wiki";
+const COPY = "https://codeberg.org/FantasmaGlad/playdqmj1-client";
+const SECURITY = "https://security.dqmj1.wiki";
+const PROJECT = "https://dqmj1.wiki";
+const ROM_MAP = "https://reverse.dqmj1.wiki";
+const MUSIC = "https://music.dqmj1.wiki";
+const PACKAGES = "https://packages.dqmj1.wiki";
+export const EMPTY_VIEWS: ReadonlySet<string> = new Set(["/leaderboards", "/replays"]);
+const HIDDEN = '<meta name="robots" content="noindex">';
 const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
 export type Assets = Readonly<Record<string, string>>;
@@ -87,10 +91,12 @@ export function renderHead(head: Head): string {
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}">`,
+    ...(EMPTY_VIEWS.has(path) ? [HIDDEN] : []),
     `<link rel="canonical" href="${urlOf(locale, path)}">`,
     ...alternates(path),
     ...sharing(head),
     ...shareImage(locale),
+    ...FAVICON,
     ...links,
     "</head>",
   ].join("\n");
@@ -103,8 +109,9 @@ export function renderHiddenHead(title: string, links: readonly string[]): strin
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '<meta name="robots" content="noindex">',
+    HIDDEN,
     `<title>${escape(title)}</title>`,
+    ...FAVICON,
     ...links,
     "</head>",
   ].join("\n");
@@ -117,15 +124,18 @@ export function renderFooter(locale: Locale, path: string): string {
       : `<a href="${pathOf(other, path)}" lang="${other.lang}" hreflang="${other.lang}">${other.name}</a>`,
   );
   const home = pathOf(locale, "/");
+  const { project } = locale;
   const links = [
-    `<a href="${PROJECT}${home}">dqmj1.wiki</a>`,
-    `<a href="${ROM_MAP}${home}">reverse.dqmj1.wiki</a>`,
-    `<a href="${MUSIC}${home}">music.dqmj1.wiki</a>`,
-    `<a href="${PACKAGES}${home}">packages.dqmj1.wiki</a>`,
-    `<a href="${REPOSITORY}">${escape(locale.source)}</a>`,
-    `<a href="${REPOSITORY}/issues/new/choose">${escape(locale.report)}</a>`,
-    `<a href="${SECURITY}${home}">${escape(locale.security)}</a>`,
-  ];
+    [`${PROJECT}${home}project/`, project.about],
+    [REPOSITORY, project.source],
+    [COPY, project.copy],
+    [`${ROM_MAP}${home}`, project.decompilation],
+    [`${MUSIC}${home}`, project.music],
+    [`${PACKAGES}${home}`, project.packages],
+    [`${REPOSITORY}/blob/main/docs/CONTRIBUTING.md`, project.contribute],
+    [`${SECURITY}${home}`, project.report],
+    [`${REPOSITORY}/issues/new/choose`, project.problem],
+  ].map(([href, label = ""]) => `<a href="${href}">${escape(label)}</a>`);
   return `<footer>
 <nav aria-label="${escape(locale.languages)}">${languages.join(" · ")}</nav>
 <p>${links.join(" · ")}</p>

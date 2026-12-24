@@ -10,6 +10,7 @@ import { headerDifferences, transportDifferences } from "./security-headers.mjs"
 const TYPES = {
   ".css": /^text\/css\b/,
   ".html": /^text\/html\b/,
+  ".ico": /^image\/(x-icon|vnd\.microsoft\.icon)$/,
   ".js": /^(application|text)\/javascript\b/,
   ".json": /^application\/json\b/,
   ".png": /^image\/png$/,

@@ -19,10 +19,18 @@ export const FR: Locale = {
   missing: "Cette page n’existe pas.",
   share: { title: "PlayDQMJ1", lines: ["Les monstres et la musique de", "Dragon Quest Monsters: Joker"] },
   rights:
-    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et, pour la musique, SUGIYAMA KOBO.",
-  source: "Code source",
-  report: "Signaler un problème",
-  security: "Sécurité",
+    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker et sa musique appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO.",
+  project: {
+    about: "À propos du projet",
+    source: "Code source",
+    copy: "Copie de secours sur Codeberg",
+    decompilation: "Décompilation",
+    music: "Atelier de musique",
+    packages: "Paquets",
+    contribute: "Contribuer",
+    report: "Signaler une faille",
+    problem: "Signaler un problème",
+  },
   play: {
     title: "PlayDQMJ1 | Ouvrez votre ROM de Dragon Quest Monsters: Joker",
     description:
@@ -32,7 +40,7 @@ export const FR: Locale = {
     progress: [
       "Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.",
       "Pas encore : combats, exploration, sauvegardes.",
-      "Prévu : combats, jeu en solo, matchs en ligne, replays.",
+      "Prévu : combats, jeu en solo, matchs en ligne, rediffusions.",
     ],
     screen: "Écran de jeu",
     engine_needed: "Activez JavaScript et WebAssembly pour lancer la visionneuse.",
@@ -51,7 +59,7 @@ export const FR: Locale = {
   replays: {
     title: "Rediffusions | PlayDQMJ1",
     description:
-      "Page vide tant que les matchs de PlayDQMJ1 ne sont ni jouables en ligne ni enregistrés, puis leurs enregistrements publics.",
+      "Page vide tant que les matchs de PlayDQMJ1 ne sont pas jouables en ligne et enregistrés, puis leurs enregistrements publics.",
     heading: "Rediffusions",
     lead: "Les matchs en ligne, pas encore jouables, rempliront cette page avec leurs enregistrements publics.",
   },
