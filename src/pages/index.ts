@@ -2,7 +2,7 @@ import { LOCALES } from "../locales/index.ts";
 import type { Locale } from "../locales/text.ts";
 import { renderGame } from "./game.ts";
 import { renderMissing, renderSecondScreen } from "./hidden.ts";
-import { type Assets, pathOf, urlOf } from "./layout.ts";
+import { type Assets, EMPTY_VIEWS, pathOf, urlOf } from "./layout.ts";
 import { type PortalPage, renderPortal } from "./portal.ts";
 
 export interface RenderedPage {
@@ -21,7 +21,9 @@ const ROUTES: readonly [path: string, render: Renderer][] = [
 ];
 
 export const MISSING_PAGE = "404.html";
-export const ADDRESSES: readonly string[] = ROUTES.flatMap(([path]) => LOCALES.map((locale) => urlOf(locale, path)));
+export const ADDRESSES: readonly string[] = ROUTES.filter(([path]) => !EMPTY_VIEWS.has(path)).flatMap(([path]) =>
+  LOCALES.map((locale) => urlOf(locale, path)),
+);
 
 const fileOf = (path: string): string => `${path.replace(/^\/|\/$/g, "")}/index.html`.replace(/^\//, "");
 

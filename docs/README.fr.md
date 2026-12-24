@@ -15,7 +15,7 @@
 <p align="center">
   Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.<br>
   Pas encore : combats, exploration, sauvegardes.<br>
-  Prévu : combats, jeu en solo, matchs en ligne, replays.
+  Prévu : combats, jeu en solo, matchs en ligne, rediffusions.
 </p>
 
 <p align="center">
@@ -57,4 +57,4 @@ Lisez d'abord le [guide de contribution](CONTRIBUTING.md) et le [code de conduit
 
 ## Licence
 
-MIT : [LICENSE](../LICENSE). Elle ne couvre ni la jaquette, ni le jeu Dragon Quest Monsters: Joker : tous les droits sur les deux, et sur la musique, appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX. Les logos appartiennent à leurs propriétaires.
+MIT : [LICENSE](../LICENSE). Elle ne couvre ni la jaquette, ni l'icône du jeu, ni le jeu Dragon Quest Monsters: Joker : tous les droits sur eux, et sur la musique, appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO. PlayDQMJ1 est un projet de fans non officiel, sans lien avec SQUARE ENIX. Les logos appartiennent à leurs propriétaires.
