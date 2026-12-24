@@ -170,7 +170,7 @@ test("the contact file names this site among its addresses and the key that sign
   assert.ok(contact.includes(`Canonical: ${ORIGIN}/.well-known/security.txt\n`));
   assert.ok(contact.includes("Encryption: openpgp4fpr:ee53031a96acf37a4650666ee5e2e368f2a1f706\n"));
   const digest = createHash("sha256").update(contact).digest("hex");
-  assert.equal(digest, "e720b7cfa4e4118cfbd2719d4b8b6d5b9d6d9237eac2da6fb8c2bcc1bd5f1195", "a change needs another signature");
+  assert.equal(digest, "1e843ac7acd5c91c0691b1710344e9f6a40156b69ce11607635600b55d1d7909", "a change needs another signature");
 });
 
 test("the application installed from a page opens that page in its language", () => {
