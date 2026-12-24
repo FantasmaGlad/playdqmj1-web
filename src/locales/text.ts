@@ -58,6 +58,7 @@ export interface PortalText {
   readonly update_failed: string;
   readonly outdated: string;
   readonly updated: string;
+  readonly changed: string;
   readonly leagues: LeagueNames;
   readonly errors: PortalErrors;
   readonly board: {

@@ -96,6 +96,7 @@ export const FR: Locale = {
     update_failed: "Échec de la mise à jour. Ces résultats viennent de la dernière requête réussie.",
     outdated: "Résultats anciens.",
     updated: "Dernière mise à jour :",
+    changed: "Dernier changement :",
     leagues: { vanilla: "Vanilla", untested: "Non vérifiée" },
     errors: {
       unreachable: "Le serveur est injoignable. Choisissez Actualiser pour réessayer.",

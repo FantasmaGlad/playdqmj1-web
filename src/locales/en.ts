@@ -96,6 +96,7 @@ export const EN = {
     update_failed: "Update failed. These results come from the last successful request.",
     outdated: "Outdated results.",
     updated: "Last updated",
+    changed: "Last change",
     leagues: { vanilla: "Vanilla", untested: "Untested" },
     errors: {
       unreachable: "The server could not be reached. Select Refresh to try again.",
