@@ -1,7 +1,7 @@
 import { digest, expect, GamePage, recordName, test } from "./support/fixtures.mjs";
 import { syntheticRom } from "./support/synthetic-rom.mjs";
 
-const PROMPT = "Open a Dragon Quest Monsters: Joker ROM to start";
+const PROMPT = "Open a Dragon Quest Monsters Joker ROM to start";
 const UNRECORDED = "dqmj1-rom.nds";
 const PART = "dqmj1-rom.part";
 

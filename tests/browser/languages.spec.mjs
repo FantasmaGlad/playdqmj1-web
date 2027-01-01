@@ -3,8 +3,8 @@ import { expect, test } from "./support/fixtures.mjs";
 const updatedAt = "2026-01-05T15:04:00Z";
 const totals = { rankedPlayers: 12, rankedMatches: 34 };
 const LANGUAGES = [
-  { prefix: "", name: "English", online: "Players online", state: "Operational", game: "Game", prompt: "Open a Dragon Quest Monsters: Joker ROM to start" },
-  { prefix: "/fr", name: "Français", online: "Joueurs en ligne", state: "Opérationnel", game: "Jeu", prompt: "Ouvrez une ROM de Dragon Quest Monsters: Joker pour commencer" },
+  { prefix: "", name: "English", online: "Players online", state: "Operational", game: "Game", prompt: "Open a Dragon Quest Monsters Joker ROM to start" },
+  { prefix: "/fr", name: "Français", online: "Joueurs en ligne", state: "Opérationnel", game: "Jeu", prompt: "Ouvrez une ROM de Dragon Quest Monsters Joker pour commencer" },
   { prefix: "/ja", name: "日本語", online: "オンラインのプレイヤー", state: "正常", game: "ゲーム", prompt: "『ドラゴンクエストモンスターズ ジョーカー』の ROM を開いてください" },
 ];
 

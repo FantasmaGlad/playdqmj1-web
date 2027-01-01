@@ -90,7 +90,7 @@ test("the address of the site alone describes the site and the game it is about"
   const [site, application] = facts["@graph"];
   assert.deepEqual([site["@type"], site.name, site.url, site.inLanguage], ["WebSite", "PlayDQMJ1", `${ORIGIN}/`, ["en", "fr", "ja"]]);
   assert.deepEqual([application["@type"], application.about.name, application.about.publisher.name], [
-    "WebApplication", "Dragon Quest Monsters: Joker", "SQUARE ENIX",
+    "WebApplication", "Dragon Quest Monsters Joker", "SQUARE ENIX",
   ]);
 });
 
