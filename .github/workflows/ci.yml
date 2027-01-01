@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Read the pinned revisions
         id: pins
-        run: .github/scripts/read-pins.sh >> "$GITHUB_OUTPUT"
+        run: .github/scripts/read-pins.sh client >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FantasmaGlad/playdqmj1-client
@@ -114,6 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           .github/scripts/release-tag-test.sh
+          .github/scripts/release-files-test.sh
           .github/scripts/publication-test.sh
 
   codeql:

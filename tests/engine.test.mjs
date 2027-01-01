@@ -5,7 +5,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { FASTEST_OUTPUT_HZ } from "../build/js/shell/audio-protocol.js";
-import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
+import { ContractError, ContractValidator } from "../build/js/shell/schema-check.js";
 import { MAX_ROM_BYTES } from "../build/js/shell/rom-protocol.js";
 import { ENGINE_FILES, ENGINE_TYPINGS } from "../scripts/engine-modules.mjs";
 

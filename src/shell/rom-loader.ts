@@ -1,6 +1,7 @@
-import type { ContractValidator, RomSummary } from "./contract.js";
+import type { RomSummary } from "./contract.js";
 import { type LoadedRom, type RomClient, type RomDigest, RomError } from "./rom-client.js";
 import { describe, recordName } from "./rom-protocol.js";
+import type { ContractValidator } from "./schema-check.js";
 import type { CausedMessage } from "./status-view.js";
 import type { StoppedCopy } from "./stopped-copy.js";
 

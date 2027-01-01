@@ -157,6 +157,61 @@ test("the canvas is released once the browser calls no frame and the engine has 
   assert.equal(canvas.isConfigured, false);
 });
 
+test("a device that is lost is followed at once, and its canvas released", async () => {
+  const { view, session, canvas, start } = mountShell(cached);
+  const devices = [];
+  const open = () => {
+    const { promise: lost, resolve: destroy } = Promise.withResolvers();
+    devices.push({ lost, destroy });
+  };
+  canvas.getContext = () => ({
+    unconfigure: () => { canvas.isConfigured = false; },
+    getConfiguration: () => ({ device: devices.at(-1) }),
+  });
+  open();
+  let now = 1_000;
+  const clock = { now: () => now };
+  view.performance = clock;
+  await start();
+  for (let loss = 0; loss < 3; loss += 1) {
+    view.performance = clock;
+    session.picture = "returning";
+    view.frame(now += FRAME_MS);
+    open();
+    session.picture = "shown";
+    view.frame(now += FRAME_MS);
+    canvas.isConfigured = true;
+    devices.at(-1).destroy();
+    await new Promise(setImmediate);
+    session.picture = "returning";
+    view.silence(now + 99);
+    assert.equal(canvas.isConfigured, true);
+    view.silence(now += 100);
+    assert.equal(canvas.isConfigured, false);
+  }
+});
+
+test("a device that a new one has replaced hurries nobody", async () => {
+  const { view, session, canvas, start } = mountShell(cached);
+  const { promise: lost, resolve: destroy } = Promise.withResolvers();
+  let device = { lost };
+  canvas.getContext = () => ({ unconfigure() {}, getConfiguration: () => ({ device }) });
+  let now = 1_000;
+  view.performance = { now: () => now };
+  await start();
+  view.frame(now += FRAME_MS);
+  session.picture = "returning";
+  view.frame(now += FRAME_MS);
+  device = { lost: new Promise(() => {}) };
+  session.picture = "shown";
+  view.frame(now += FRAME_MS);
+  destroy();
+  await new Promise(setImmediate);
+  const drawn = session.frames.length;
+  view.silence(now + 999);
+  assert.equal(session.frames.length, drawn);
+});
+
 test("a missing GPU keeps its own message", async () => {
   const { view, session, dom, start } = mountShell(cached);
   session.gpu = async () => { throw new Error("no adapter"); };

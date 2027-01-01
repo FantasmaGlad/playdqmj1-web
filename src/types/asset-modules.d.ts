@@ -9,7 +9,7 @@ declare module "playdqmj1-worklet-binary" {
 }
 
 declare module "playdqmj1-contract" {
-  const schema: import("../shell/contract.js").ContractSchema;
+  const schema: import("../shell/schema-check.js").ContractSchema;
   export default schema;
 }
 

@@ -9,6 +9,10 @@ const DUAL_WINDOW = { x: 450, y: 498 };
 const WORD = { x: 1250, y: 15 };
 const HOVER = [47, 68, 103];
 const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 800, height: 600 } };
+const SMALL_SCREENS = [
+  { viewport: { width: 360, height: 640 }, deviceScaleFactor: 1, word: { x: 332, y: 624 } },
+  { viewport: { width: 414, height: 736 }, deviceScaleFactor: 2, word: { x: 386, y: 16 } },
+];
 const POINTER_CALLS = ["pointer_move", "pointer_leave", "pointer_down"];
 
 async function play(game, rom) {
@@ -335,6 +339,27 @@ test.describe("with a mouse, a finger and a pen", () => {
     });
   }
 });
+
+for (const { word, ...screen } of SMALL_SCREENS) {
+  test(`the panel leaves the word of the menu free at ${screen.viewport.width} by ${screen.viewport.height}, in every language`, async ({ browser, site }) => {
+    const context = await browser.newContext(screen);
+    const page = await context.newPage();
+    const game = new GamePage(page, site);
+    const isOpen = await watchMenu(page);
+    for (const path of ["/", "/fr/", "/ja/"]) {
+      await page.goto(site.origin + path);
+      await game.ready();
+      await expect(game.panel).toBeVisible();
+      await page.mouse.move(word.x, word.y);
+      await game.advances();
+      expect(await isOpen(), path).toBe(false);
+      await page.mouse.click(word.x, word.y);
+      expect(await isOpen(), path).toBe(true);
+    }
+    expect(await game.panel.evaluate((panel) => panel.scrollHeight > panel.clientHeight)).toBe(true);
+    await context.close();
+  });
+}
 
 test.describe("with a mouse, a finger and a pen, on the word of the menu", () => {
   test.use({ hasTouch: true });

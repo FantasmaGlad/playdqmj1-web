@@ -1,4 +1,4 @@
-import { ContractValidator } from "../../build/js/shell/contract.js";
+import { ContractValidator } from "../../build/js/shell/schema-check.js";
 import { RomClient } from "../../build/js/shell/rom-client.js";
 import { RomLoader } from "../../build/js/shell/rom-loader.js";
 import { recordName } from "../../build/js/shell/rom-protocol.js";
