@@ -343,13 +343,18 @@ test.describe("with a mouse, a finger and a pen", () => {
 for (const { word, ...screen } of SMALL_SCREENS) {
   test(`the panel leaves the word of the menu free at ${screen.viewport.width} by ${screen.viewport.height}, in every language`, async ({ browser, site }) => {
     const context = await browser.newContext(screen);
+    await context.addInitScript(() => { delete ResizeObserverEntry.prototype.devicePixelContentBoxSize; });
     const page = await context.newPage();
     const game = new GamePage(page, site);
     const isOpen = await watchMenu(page);
+    const pixels = [screen.viewport.width, screen.viewport.height].map((length) => length * screen.deviceScaleFactor);
     for (const path of ["/", "/fr/", "/ja/"]) {
       await page.goto(site.origin + path);
       await game.ready();
       await expect(game.panel).toBeVisible();
+      await game.advances();
+      const { width, height } = await game.snapshot();
+      expect([width, height], path).toEqual(pixels);
       await page.mouse.move(word.x, word.y);
       await game.advances();
       expect(await isOpen(), path).toBe(false);
