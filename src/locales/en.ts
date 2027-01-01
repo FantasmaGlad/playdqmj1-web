@@ -17,9 +17,9 @@ export const EN = {
   next: "Next",
   script_needed: "Enable JavaScript to load the current results.",
   missing: "This page does not exist.",
-  share: { title: "PlayDQMJ1", lines: ["The monsters and the music of", "Dragon Quest Monsters: Joker"] },
+  share: { title: "PlayDQMJ1", lines: ["The monsters and the music of", "Dragon Quest Monsters Joker"] },
   rights:
-    "Unofficial fan project, not affiliated with SQUARE ENIX. All rights to Dragon Quest Monsters: Joker and its music belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and SUGIYAMA KOBO.",
+    "Unofficial fan project, not affiliated with SQUARE ENIX. All rights to Dragon Quest Monsters Joker and its music belong to ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX and SUGIYAMA KOBO.",
   project: {
     about: "About the project",
     source: "Source code",
@@ -32,11 +32,11 @@ export const EN = {
     problem: "Report a problem",
   },
   play: {
-    title: "PlayDQMJ1 | Open your Dragon Quest Monsters: Joker ROM",
+    title: "PlayDQMJ1 | Open your Dragon Quest Monsters Joker ROM",
     description:
-      "Viewer for the models and the music of Dragon Quest Monsters: Joker. No battle can be played yet. Your ROM stays on your device.",
+      "Viewer for the models and the music of Dragon Quest Monsters Joker. No battle can be played yet. Your ROM stays on your device.",
     heading: "PlayDQMJ1",
-    lead: "Drop a Dragon Quest Monsters: Joker ROM on the page. Escape opens the settings, F3 shows the diagnostics.",
+    lead: "Drop a Dragon Quest Monsters Joker ROM on the page. Escape opens the settings, F3 shows the diagnostics.",
     progress: [
       "Works: opens your ROM, shows its models, plays its music, settings.",
       "Not yet: battles, exploration, saves.",
@@ -75,7 +75,7 @@ export const EN = {
     gpu_unavailable: "GPU unavailable: {cause}",
     picture_lost:
       "The browser lost the graphics device, and the game has no picture. Reload the page if the picture does not come back.",
-    prompt: "Open a Dragon Quest Monsters: Joker ROM to start",
+    prompt: "Open a Dragon Quest Monsters Joker ROM to start",
     reading: "Reading ROM",
     indexing: "Indexing {game} ({files} files)",
     held_back:

@@ -17,9 +17,9 @@ export const FR: Locale = {
   next: "Suivant",
   script_needed: "Activez JavaScript pour charger les résultats.",
   missing: "Cette page n’existe pas.",
-  share: { title: "PlayDQMJ1", lines: ["Les monstres et la musique de", "Dragon Quest Monsters: Joker"] },
+  share: { title: "PlayDQMJ1", lines: ["Les monstres et la musique de", "Dragon Quest Monsters Joker"] },
   rights:
-    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters: Joker et sa musique appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO.",
+    "Projet de fans non officiel, sans lien avec SQUARE ENIX. Tous les droits sur Dragon Quest Monsters Joker et sa musique appartiennent à ARMOR PROJECT, BIRD STUDIO, SQUARE ENIX et SUGIYAMA KOBO.",
   project: {
     about: "À propos du projet",
     source: "Code source",
@@ -32,11 +32,11 @@ export const FR: Locale = {
     problem: "Signaler un problème",
   },
   play: {
-    title: "PlayDQMJ1 | Ouvrez votre ROM de Dragon Quest Monsters: Joker",
+    title: "PlayDQMJ1 | Ouvrez votre ROM de Dragon Quest Monsters Joker",
     description:
-      "Visionneuse des modèles et de la musique de Dragon Quest Monsters: Joker. Aucun combat n’est encore jouable. Votre ROM reste sur votre appareil.",
+      "Visionneuse des modèles et de la musique de Dragon Quest Monsters Joker. Aucun combat n’est encore jouable. Votre ROM reste sur votre appareil.",
     heading: "PlayDQMJ1",
-    lead: "Déposez une ROM de Dragon Quest Monsters: Joker sur la page. Échap ouvre les réglages, F3 affiche les diagnostics.",
+    lead: "Déposez une ROM de Dragon Quest Monsters Joker sur la page. Échap ouvre les réglages, F3 affiche les diagnostics.",
     progress: [
       "Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.",
       "Pas encore : combats, exploration, sauvegardes.",
@@ -76,7 +76,7 @@ export const FR: Locale = {
     gpu_unavailable: "Processeur graphique indisponible : {cause}",
     picture_lost:
       "Le navigateur a perdu le processeur graphique, et le jeu n’a plus d’image. Rechargez la page si l’image ne revient pas.",
-    prompt: "Ouvrez une ROM de Dragon Quest Monsters: Joker pour commencer",
+    prompt: "Ouvrez une ROM de Dragon Quest Monsters Joker pour commencer",
     reading: "Lecture de la ROM",
     indexing: "Lecture de {game} ({files} fichiers)",
     held_back:

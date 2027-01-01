@@ -38,7 +38,7 @@ function facts(): string {
         sameAs: REPOSITORY,
         about: {
           "@type": "VideoGame",
-          name: "Dragon Quest Monsters: Joker",
+          name: "Dragon Quest Monsters Joker",
           alternateName: "ドラゴンクエストモンスターズ ジョーカー",
           gamePlatform: "Nintendo DS",
           publisher: { "@type": "Organization", name: "SQUARE ENIX" },
