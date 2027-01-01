@@ -35,6 +35,7 @@ function facts(): string {
         applicationCategory: "GameApplication",
         browserRequirements: "WebAssembly, and WebGPU or WebGL 2",
         isAccessibleForFree: true,
+        author: { "@type": "Person", name: "FantasmaGlad", url: "https://github.com/FantasmaGlad" },
         sameAs: REPOSITORY,
         about: {
           "@type": "VideoGame",
