@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { isSynthCommand } from "../build/js/shell/audio-protocol.js";
-import { ContractError, ContractValidator } from "../build/js/shell/contract.js";
+import { ContractError, ContractValidator } from "../build/js/shell/schema-check.js";
 import { isEngineKey } from "../build/js/shell/keyboard.js";
 import { RomClient, RomError } from "../build/js/shell/rom-client.js";
 import { checkRomSize, isRomRequest, MAX_ROM_BYTES, recordName, RomFault } from "../build/js/shell/rom-protocol.js";
@@ -127,6 +127,7 @@ test("the worklet text decoder follows UTF-8 and replaces malformed sequences", 
   assert.equal(decodeUtf8(new Uint8Array([0xed, 0xa0, 0x80])), "\uFFFD\uFFFD\uFFFD");
   assert.equal(decodeUtf8(new Uint8Array([0xe6, 0x97])), "\uFFFD\uFFFD");
   assert.equal(decodeUtf8(new Uint8Array([0xf4, 0x90, 0x80, 0x80])), "\uFFFD\uFFFD\uFFFD\uFFFD");
+  for (let lead = 0xf5; lead <= 0xff; lead += 1) assert.equal(decodeUtf8(new Uint8Array([lead, 0x80, 0x80])), "\uFFFD\uFFFD\uFFFD", lead.toString(16));
 });
 
 test("surfaces use device pixels when the browser reports them", () => {

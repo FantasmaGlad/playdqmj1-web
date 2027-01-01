@@ -56,6 +56,10 @@ body {
   top: 0.5rem;
 }
 
+footer a {
+  color: var(--ink);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

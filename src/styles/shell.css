@@ -28,6 +28,13 @@ body {
   border: 2px solid var(--border);
 }
 
+@media (max-width: 36.25rem) {
+  .panel {
+    top: 2rem;
+    max-height: calc(100dvh - 4rem);
+  }
+}
+
 .panel h1 {
   margin: 0 0 0.5rem;
   font-size: 1.5rem;

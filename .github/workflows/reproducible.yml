@@ -50,7 +50,7 @@ jobs:
           ref: refs/tags/${{ needs.latest.outputs.tag }}
       - name: Read the pinned revisions
         id: pins
-        run: .github/scripts/read-pins.sh >> "$GITHUB_OUTPUT"
+        run: .github/scripts/read-pins.sh client >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: FantasmaGlad/playdqmj1-client

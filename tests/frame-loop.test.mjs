@@ -71,6 +71,32 @@ test("a browser that calls no frame for a second is followed by a timer until it
   assert.deepEqual(frames, [16, [984], [100], 16]);
 });
 
+test("a browser that owes an image is followed after a tenth of a second, until it calls again", () => {
+  const { view, frames, loop } = run();
+  loop.start();
+  view.frame(116);
+  loop.hurry();
+  view.silence(199);
+  assert.deepEqual(frames, [16]);
+  view.silence(200);
+  view.silence(300);
+  assert.deepEqual(frames, [16, [84], [100]]);
+  view.frame(316);
+  view.silence(1_299);
+  assert.deepEqual(frames, [16, [84], [100], 16]);
+  view.silence(1_300);
+  assert.equal(frames.length, 5);
+});
+
+test("a hurry never delays the timer of a silent browser", () => {
+  const { view, frames, loop } = run();
+  loop.start();
+  view.silence(1_050);
+  loop.hurry();
+  view.silence(1_100);
+  assert.deepEqual(frames, [[1_000]]);
+});
+
 test("a browser frame older than the timer adds no time", () => {
   const { view, frames, loop } = run();
   loop.start();

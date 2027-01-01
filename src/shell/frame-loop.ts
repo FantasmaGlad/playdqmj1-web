@@ -26,6 +26,10 @@ export class FrameLoop {
     this.view.requestAnimationFrame((now) => this.tick(now));
   }
 
+  hurry(): void {
+    this.heard = Math.min(this.heard, this.view.performance.now() - SILENT_MS + WATCH_MS);
+  }
+
   private tick(now: number): void {
     if (!this.running) return;
     this.heard = this.view.performance.now();
