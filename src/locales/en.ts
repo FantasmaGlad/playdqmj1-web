@@ -25,7 +25,7 @@ export const EN = {
     source: "Source code",
     copy: "Backup copy on Codeberg",
     decompilation: "Decompilation",
-    music: "Music workshop",
+    music: "Music editor",
     packages: "Packages",
     contribute: "Contribute",
     report: "Report a vulnerability",
@@ -38,7 +38,7 @@ export const EN = {
     heading: "PlayDQMJ1",
     lead: "Drop a Dragon Quest Monsters Joker ROM on the page. Escape opens the settings, F3 shows the diagnostics.",
     progress: [
-      "Works: opens your ROM, shows its models, plays its music, settings.",
+      "Works: opening your ROM, viewing its models, playing its music, changing the settings.",
       "Not yet: battles, exploration, saves.",
       "Planned: battles, the solo game, online matches, replays.",
     ],

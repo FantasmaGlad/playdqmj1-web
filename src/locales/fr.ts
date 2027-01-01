@@ -25,7 +25,7 @@ export const FR: Locale = {
     source: "Code source",
     copy: "Copie de secours sur Codeberg",
     decompilation: "Décompilation",
-    music: "Atelier de musique",
+    music: "Éditeur de musique",
     packages: "Paquets",
     contribute: "Contribuer",
     report: "Signaler une faille",
@@ -38,7 +38,7 @@ export const FR: Locale = {
     heading: "PlayDQMJ1",
     lead: "Déposez une ROM de Dragon Quest Monsters Joker sur la page. Échap ouvre les réglages, F3 affiche les diagnostics.",
     progress: [
-      "Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.",
+      "Fonctionne : ouvrir votre ROM, voir les modèles, écouter la musique, changer les réglages.",
       "Pas encore : combats, exploration, sauvegardes.",
       "Prévu : combats, jeu en solo, matchs en ligne, rediffusions.",
     ],

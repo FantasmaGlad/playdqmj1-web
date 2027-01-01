@@ -9,11 +9,11 @@
 </p>
 
 <p align="center">
-  Dragon Quest Monsters Joker (Nintendo DS) dans le navigateur, page de la visionneuse PlayDQMJ1 et portail public.
+  Dragon Quest Monsters Joker (DQMJ1, Nintendo DS) dans le navigateur : la page de la visionneuse PlayDQMJ1 et le portail public.
 </p>
 
 <p align="center">
-  Marche : ouvre votre ROM, montre ses modèles, joue sa musique, réglages.<br>
+  Fonctionne : ouvrir votre ROM, voir les modèles, écouter la musique, changer les réglages.<br>
   Pas encore : combats, exploration, sauvegardes.<br>
   Prévu : combats, jeu en solo, matchs en ligne, rediffusions.
 </p>

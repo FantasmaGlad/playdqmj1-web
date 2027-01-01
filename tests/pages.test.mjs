@@ -92,6 +92,7 @@ test("the address of the site alone describes the site and the game it is about"
   assert.deepEqual([application["@type"], application.about.name, application.about.publisher.name], [
     "WebApplication", "Dragon Quest Monsters Joker", "SQUARE ENIX",
   ]);
+  assert.deepEqual(application.author, { "@type": "Person", name: "FantasmaGlad", url: "https://github.com/FantasmaGlad" });
 });
 
 test("the site map lists the pages with something to say in every language and leaves the others out", (t) => {
